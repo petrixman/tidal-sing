@@ -67,9 +67,10 @@ export class KaraokeView {
 		if (item) await this.load(item);
 	}
 
-	close() {
+	/** @param force close even with an unsaved recording (plugin unload) */
+	close({ force = false } = {}) {
 		if (!this.root) return;
-		if (this.sing && !this.sing.canClose()) return;
+		if (!force && this.sing && !this.sing.canClose()) return;
 		this.sing?.destroy();
 		this.sing = undefined;
 		this.itemId = undefined;

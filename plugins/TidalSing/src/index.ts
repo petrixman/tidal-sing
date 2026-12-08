@@ -29,7 +29,7 @@ const toggle = () => {
 	}
 };
 const entry = mountEntryButton(unloads, toggle);
-unloads.add(() => view.close());
+unloads.add(() => view.close({ force: true }));
 
 const onKey = (e: KeyboardEvent) => {
 	if (e.ctrlKey && e.shiftKey && e.code === "KeyK") {

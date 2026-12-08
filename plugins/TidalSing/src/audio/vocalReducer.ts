@@ -15,6 +15,8 @@ type Shared = {
 	bus: GainNode;
 	/** The active reducer node, for inspection from devtools. */
 	node?: AudioWorkletNode;
+	/** The active reducer, for inspection from devtools. */
+	reducer?: unknown;
 };
 const KEY = "__tidalSingAudio";
 const shared = (): Shared => {
@@ -82,6 +84,7 @@ export class VocalReducer {
 		bus.connect(node);
 		node.connect(ctx.destination, 0);
 		this.s.node = node;
+		this.s.reducer = this;
 		this.attach();
 		this.scan = setInterval(() => this.attach(), 1000);
 	}
@@ -141,5 +144,7 @@ export class VocalReducer {
 		this.vocalTap.disconnect();
 		this.node?.port.close();
 		this.node = undefined;
+		this.ready = undefined;
+		if (this.s.reducer === this) this.s.reducer = undefined;
 	}
 }

@@ -1,4 +1,4 @@
-import { PlayState } from "@luna/lib";
+import { PlayState, redux } from "@luna/lib";
 
 import { Mic } from "../audio/mic";
 import { hzToMidi, yin } from "../audio/pitch";
@@ -123,6 +123,8 @@ export class SingPanel {
 	frame(line: number) {
 		this.line = line;
 		if (this.recorder) {
+			const pc = redux.store.getState().playbackControls;
+			this.recorder.setListeningVolume(pc.muted ? 1 : pc.volume / 100);
 			if (PlayState.playing) this.recorder.resume();
 			else this.recorder.pause();
 			if (this.recorder.state !== "inactive") this.recBtn.textContent = `■ ${fmtTime(this.recorder.elapsed)}`;
@@ -384,7 +386,11 @@ export class SingPanel {
 		this.recorder = undefined;
 		this.mic.dispose();
 		this.micAn.disconnect();
-		this.reducer.vocalTap.disconnect(this.refAn);
+		try {
+			this.reducer.vocalTap.disconnect(this.refAn);
+		} catch {
+			// Already disconnected (reducer disposed first on plugin unload)
+		}
 		this.take = undefined;
 	}
 }
