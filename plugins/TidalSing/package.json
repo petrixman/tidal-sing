@@ -1,0 +1,9 @@
+{
+	"name": "@luna/tidal-sing",
+	"description": "Karaoke mode for TIDAL: word-synced lyrics, vocal reduction and pitch scoring",
+	"author": {
+		"name": "Petrix"
+	},
+	"main": "./src/index.ts",
+	"type": "module"
+}
