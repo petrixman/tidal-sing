@@ -2,13 +2,15 @@
 
 ## Playback / audio
 - At **Max/High/Lossless** quality TIDAL plays through `nativePlayer` (outside the renderer). Web Audio cannot reach it.
-- At **Low** quality TIDAL uses `shakaPlayer`, and the track plays in a `<video>` element (blob src, `duration` ≈ `playbackContext.actualDuration`).
+- At **High** and **Low** quality TIDAL uses `shakaPlayer`, and the track plays in a `<video>` element (MSE, `duration` ≈ `playbackContext.actualDuration`). LOSSLESS and up use `nativePlayer`.
+- Changing quality doesn't swap the player mid-track. `playQueue/MOVE_TO(currentIndex)` reloads the current track with the new player. Wait for its time to reset and start moving before seeking back, or the seek gets lost.
+- `createMediaElementSource(video)` works and audio keeps playing through the graph. AudioWorklet modules load from `blob:` URLs.
   - `el.captureStream()` → `createMediaStreamSource` reads real audio (peak ≈ 1.0). Not DRM-locked. **Gate: PASS at Low quality.**
   - The vocal reducer must use `createMediaElementSource(el)` to replace the output. Shaka may swap elements (two track `<video>`s exist: current and preloaded), so re-attach on track change.
 - Other `<video>` on the page: `.rl-animated-art`, Radiant Lyrics' animated cover art. Ignore it.
 - Active player: `PlayState.playerModule.activePlayer.name` (`"nativePlayer"` | `"shakaPlayer"`).
 - Switch quality: `redux.actions["settings/SET_STREAMING_QUALITY"]({ from, to })` with `"LOW" | "HIGH" | "LOSSLESS" | "HI_RES_LOSSLESS"`. Current value is in `state.settings.quality.streaming`.
-  → Karaoke mode should drop to Low (or High, if it is also web-played; untested) while vocals are reduced, and restore the user's quality on exit.
+  → Karaoke mode drops to HIGH while open and restores the user's quality on exit (M3).
 
 ## Playback time
 - `PlayState.currentTime`, `PlayState.playing`, `PlayState.state`, `PlayState.seek()`, `PlayState.onState()`.

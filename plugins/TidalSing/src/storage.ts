@@ -7,4 +7,8 @@ export const settings = await ReactiveStore.getPluginStorage("TidalSing", {
 	useLrclib: true,
 	/** Estimate word timings from line timings for the word-by-word fill. */
 	estimateWords: true,
+	/** Vocal level in the karaoke view, 0 = vocals removed, 1 = original mix. */
+	vocalLevel: 0,
+	/** Quality to restore after karaoke mode switched to the web player ("" = nothing to restore). */
+	savedQuality: "",
 });

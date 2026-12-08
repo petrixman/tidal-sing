@@ -1,0 +1,129 @@
+import type { LunaUnload } from "@luna/core";
+
+import { FFT_SIZE, loadCenterRemover } from "./centerWorklet";
+
+/**
+ * Real-time vocal reduction. Routes TIDAL's track <video> elements through a spectral
+ * center-channel remover (see centerWorklet.ts).
+ *
+ * A media element can only ever get one MediaElementAudioSourceNode, so the context, the
+ * per-element sources and a shared input bus live on window and survive plugin reloads.
+ */
+type Shared = {
+	ctx: AudioContext;
+	sources: WeakMap<HTMLMediaElement, MediaElementAudioSourceNode>;
+	bus: GainNode;
+	/** The active reducer node, for inspection from devtools. */
+	node?: AudioWorkletNode;
+};
+const KEY = "__tidalSingAudio";
+const shared = (): Shared => {
+	const w = window as unknown as Record<string, Shared | undefined>;
+	if (w[KEY]) return w[KEY];
+	const ctx = new AudioContext({ latencyHint: "interactive" });
+	const bus = ctx.createGain();
+	// Upmix mono sources so the right channel isn't silent
+	bus.channelCount = 2;
+	bus.channelCountMode = "explicit";
+	bus.channelInterpretation = "speakers";
+	bus.connect(ctx.destination);
+	return (w[KEY] = { ctx, sources: new WeakMap(), bus });
+};
+
+/** TIDAL's track players are the class-less <video> elements Shaka plays into. */
+const trackElements = () => [...document.querySelectorAll("video")].filter((v) => v.className === "");
+
+export class VocalReducer {
+	private readonly s = shared();
+	private node?: AudioWorkletNode;
+	private ready?: Promise<AudioWorkletNode>;
+	private scan?: ReturnType<typeof setInterval>;
+	private enabled = false;
+	private level = 1;
+
+	constructor(unloads: Set<LunaUnload>) {
+		unloads.add(() => this.dispose());
+	}
+
+	get isEnabled() {
+		return this.enabled;
+	}
+
+	/** Extra delay the reducer adds to the audio, in seconds. */
+	get latency() {
+		return this.enabled ? FFT_SIZE / this.s.ctx.sampleRate : 0;
+	}
+
+	/** 0 = vocals removed, 1 = original mix. */
+	setLevel(level: number) {
+		this.level = Math.min(1, Math.max(0, level));
+		this.post();
+	}
+
+	/** Route the track players through the reducer. Only call while TIDAL uses the web player. */
+	async enable() {
+		if (this.enabled) return;
+		this.enabled = true;
+		const node = await this.load();
+		if (!this.enabled) return;
+		const { ctx, bus } = this.s;
+		bus.disconnect();
+		bus.connect(node);
+		node.connect(ctx.destination);
+		this.s.node = node;
+		this.attach();
+		this.scan = setInterval(() => this.attach(), 1000);
+	}
+
+	/** Pass audio straight through again. */
+	disable() {
+		if (!this.enabled) return;
+		this.enabled = false;
+		clearInterval(this.scan);
+		const { ctx, bus } = this.s;
+		bus.disconnect();
+		this.node?.disconnect();
+		bus.connect(ctx.destination);
+	}
+
+	private load() {
+		return (this.ready ??= loadCenterRemover(this.s.ctx).then((name) => {
+			this.node = new AudioWorkletNode(this.s.ctx, name, {
+				numberOfInputs: 1,
+				numberOfOutputs: 1,
+				outputChannelCount: [2],
+				channelCount: 2,
+				channelCountMode: "explicit",
+				channelInterpretation: "speakers",
+			});
+			this.post();
+			return this.node;
+		}));
+	}
+
+	private post() {
+		this.node?.port.postMessage({ amount: 1 - this.level });
+	}
+
+	/** Hook up any track <video> that isn't routed through the shared bus yet (Shaka swaps elements between tracks). */
+	private attach() {
+		const { ctx, sources, bus } = this.s;
+		if (ctx.state === "suspended") ctx.resume().catch(() => {});
+		for (const el of trackElements()) {
+			if (sources.has(el)) continue;
+			try {
+				const src = ctx.createMediaElementSource(el);
+				src.connect(bus);
+				sources.set(el, src);
+			} catch {
+				// Already captured by something else; leave it alone
+			}
+		}
+	}
+
+	private dispose() {
+		this.disable();
+		this.node?.port.close();
+		this.node = undefined;
+	}
+}

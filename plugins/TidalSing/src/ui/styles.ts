@@ -145,11 +145,36 @@ export const css = /* css */ `
 	position: relative;
 	display: flex;
 	align-items: center;
-	justify-content: center;
-	gap: 10px;
+	gap: 16px;
 	padding: 0 40px 28px;
 	font-size: 13px;
 }
+#tidal-sing-overlay .ts-footer .ts-spacer { flex: 1; }
+#tidal-sing-overlay .ts-sync { display: flex; align-items: center; gap: 10px; }
+#tidal-sing-overlay .ts-vocals { display: flex; align-items: center; gap: 12px; cursor: default; }
+#tidal-sing-overlay .ts-vocal-label { font-weight: 600; opacity: 0.85; }
+#tidal-sing-overlay .ts-vocal-value { min-width: 40px; opacity: 0.8; font-variant-numeric: tabular-nums; }
+#tidal-sing-overlay .ts-audio-status { opacity: 0.6; font-style: italic; }
+#tidal-sing-overlay input.ts-slider {
+	--v: 0;
+	-webkit-appearance: none;
+	appearance: none;
+	width: 180px;
+	height: 6px;
+	border-radius: 999px;
+	background: linear-gradient(90deg, #fff calc(var(--v) * 100%), rgba(255,255,255,0.2) calc(var(--v) * 100%));
+	cursor: pointer;
+	outline: none;
+}
+#tidal-sing-overlay input.ts-slider::-webkit-slider-thumb {
+	-webkit-appearance: none;
+	width: 16px;
+	height: 16px;
+	border-radius: 50%;
+	background: #fff;
+	box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+}
+#tidal-sing-overlay input.ts-slider:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
 #tidal-sing-overlay .ts-offset { min-width: 90px; text-align: center; opacity: 0.8; font-variant-numeric: tabular-nums; }
 #tidal-sing-overlay .ts-hint { opacity: 0.45; }
 
