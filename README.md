@@ -4,7 +4,7 @@ Apple Music Sing-style karaoke for the TIDAL desktop app, built as a [TidaLuna](
 
 Turn down the vocals, follow lyrics that light up word by word, and see how well you're hitting the notes, all without leaving TIDAL.
 
-> **Status: M3 done.** Synced word-by-word lyrics in a fullscreen view, plus a real-time vocal slider. Mic scoring is next.
+> **Status: M4 done.** Synced word-by-word lyrics, a real-time vocal slider, pitch scoring and recording all work. Polish and a store release are next.
 
 ## Features
 
@@ -14,14 +14,17 @@ Turn down the vocals, follow lyrics that light up word by word, and see how well
 | **Word-by-word lyrics** | ✅ | Each word fills in as it's sung. Uses real word timings when a source has them, otherwise estimates them from line timing and syllable counts. |
 | **Timing offset** | ✅ | Nudge sync with the − / + buttons or `[` / `]`, saved across sessions. |
 | **Vocal slider** | ✅ | Turn the lead vocal down in real time. A spectral center-channel remover cuts only what's identical in both speakers, so the beat and stereo instruments stay intact. While karaoke is open TIDAL streams at HIGH (320 kbps) through its web player, and your quality is restored when you close it. See [docs/spike-findings.md](docs/spike-findings.md). |
-| **Mic & pitch scoring** | Planned | Sing into your microphone, see your pitch next to the song's, and get a Perfect / Good / Miss rating for each line. |
+| **Mic & pitch scoring** | ✅ | Sing into your microphone and see your pitch next to the original vocal in a scrolling pitch lane. Each line gets a Perfect / Great / Good / Miss rating, and you get a score and grade (S–D) at the end of the song. Rapped parts are scored on delivery, since they have no melody to match. |
+| **Record & export** | ✅ | Record yourself over the song and save the take as WAV or WebM. The recording is the song as you heard it (vocals reduced) plus your mic, lined up for latency. |
 
 ## Usage
 
 - Click the **microphone button** next to the play-queue button in the player bar, or press **Ctrl+Shift+K**.
 - Drag the **Vocals** slider (bottom left) to set how much of the singer you hear. 0% removes as much as possible.
+- **🎤 Sing** turns on the mic and scoring. Headphones recommended, or the mic picks up the song.
+- **● Rec** records you over the song (and turns the mic on). Click again to stop, then preview, save as WAV or WebM, or discard. Changing songs stops the recording.
 - **Esc** closes the view. **`[`** / **`]`** shift the lyrics 100 ms later / earlier.
-- Settings (Luna Settings → TidalSing): sync offset, LRCLIB fallback, word-by-word highlight. The vocal level is remembered between sessions.
+- Settings (Luna Settings → TidalSing): sync offset, LRCLIB fallback, word-by-word highlight, hear yourself (mic monitor). The vocal level is remembered between sessions.
 
 ### Lyrics sources
 1. TIDAL's own synced lyrics (line-timed)
@@ -63,7 +66,11 @@ plugins/TidalSing/
     audio/
       quality.ts        switch to the web player (HIGH) and restore quality
       vocalReducer.ts   routes TIDAL's <video> through Web Audio
-      centerWorklet.ts  STFT center-channel remover (AudioWorklet)
+      centerWorklet.ts  STFT center-channel remover (AudioWorklet), also outputs the isolated vocal
+      mic.ts            raw microphone input and monitor
+      pitch.ts          YIN pitch detection, cents math
+      recorder.ts       song + mic recording, WAV encoding, saving
+    scoring.ts          per-line ratings, total score and grade
     lyrics/
       lrc.ts            LRC / enhanced LRC parser
       wordTiming.ts     syllable-weighted word timing estimation
@@ -71,13 +78,13 @@ plugins/TidalSing/
       activeLine.ts     active line lookup and word progress
     ui/
       KaraokeView.ts    fullscreen overlay and render loop
+      SingPanel.ts      mic, pitch lane, score, recording UI
       entry.ts          microphone button in the player bar
       styles.ts         CSS
   test/                 unit tests (node:test via tsx)
 docs/spike-findings.md  how TIDAL plays audio and serves lyrics
 ```
 
-Planned: `audio/mic.ts`, a pitch worklet and `scoring.ts`.
 
 ## Roadmap
 
@@ -85,7 +92,7 @@ Planned: `audio/mic.ts`, a pitch worklet and `scoring.ts`.
 - [x] **M1** Playback clock, TIDAL and LRCLIB lyrics, fullscreen view with line highlighting
 - [x] **M2** Word-level fill and visual polish (first pass)
 - [x] **M3** Vocal reduction slider (switches TIDAL to HIGH quality while active)
-- [ ] **M4** Mic input, pitch lane and scoring
+- [x] **M4** Mic input, pitch lane, scoring, recording and export
 - [ ] **M5** Settings, caching, cleanup, store release
 
 ## Known limitations
@@ -93,7 +100,7 @@ Planned: `audio/mic.ts`, a pitch worklet and `scoring.ts`.
 - **Vocal removal is approximate.** It removes what is mixed dead center in the vocal range, so backing vocals, stereo doubles and vocal reverb remain, and centered instruments in that range get quieter too. ML stem separation could come in a later version.
 - **Karaoke plays at HIGH quality.** Lossless and Max use TIDAL's native player, which Web Audio can't reach. Switching quality reloads the track, so there's a short gap when you open or close the view.
 - **Word timings are often estimated.** Free sources rarely have real word timing.
-- **Scoring is a heuristic.** It compares your pitch against the song's center channel, not the actual melody line.
+- **Scoring is a heuristic.** It compares your pitch against the song's isolated center channel, not a real melody track, so centered instruments can confuse it. Octaves don't count against you.
 
 ## Credits
 

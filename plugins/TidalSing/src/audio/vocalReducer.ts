@@ -41,8 +41,19 @@ export class VocalReducer {
 	private enabled = false;
 	private level = 1;
 
+	/** What the listener hears: the song after vocal reduction (stereo). Connect recorders here. */
+	readonly songTap: GainNode;
+	/** The isolated center channel, mostly the lead vocal (mono). Used as the pitch reference. */
+	readonly vocalTap: GainNode;
+
 	constructor(unloads: Set<LunaUnload>) {
+		this.songTap = new GainNode(this.s.ctx);
+		this.vocalTap = new GainNode(this.s.ctx, { channelCount: 1, channelCountMode: "explicit" });
 		unloads.add(() => this.dispose());
+	}
+
+	get ctx() {
+		return this.s.ctx;
 	}
 
 	get isEnabled() {
@@ -69,7 +80,7 @@ export class VocalReducer {
 		const { ctx, bus } = this.s;
 		bus.disconnect();
 		bus.connect(node);
-		node.connect(ctx.destination);
+		node.connect(ctx.destination, 0);
 		this.s.node = node;
 		this.attach();
 		this.scan = setInterval(() => this.attach(), 1000);
@@ -82,7 +93,7 @@ export class VocalReducer {
 		clearInterval(this.scan);
 		const { ctx, bus } = this.s;
 		bus.disconnect();
-		this.node?.disconnect();
+		this.node?.disconnect(ctx.destination);
 		bus.connect(ctx.destination);
 	}
 
@@ -90,12 +101,14 @@ export class VocalReducer {
 		return (this.ready ??= loadCenterRemover(this.s.ctx).then((name) => {
 			this.node = new AudioWorkletNode(this.s.ctx, name, {
 				numberOfInputs: 1,
-				numberOfOutputs: 1,
-				outputChannelCount: [2],
+				numberOfOutputs: 2,
+				outputChannelCount: [2, 1],
 				channelCount: 2,
 				channelCountMode: "explicit",
 				channelInterpretation: "speakers",
 			});
+			this.node.connect(this.songTap, 0);
+			this.node.connect(this.vocalTap, 1);
 			this.post();
 			return this.node;
 		}));
@@ -123,6 +136,9 @@ export class VocalReducer {
 
 	private dispose() {
 		this.disable();
+		this.node?.disconnect();
+		this.songTap.disconnect();
+		this.vocalTap.disconnect();
 		this.node?.port.close();
 		this.node = undefined;
 	}

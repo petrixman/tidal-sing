@@ -11,4 +11,6 @@ export const settings = await ReactiveStore.getPluginStorage("TidalSing", {
 	vocalLevel: 0,
 	/** Quality to restore after karaoke mode switched to the web player ("" = nothing to restore). */
 	savedQuality: "",
+	/** Play your mic through the speakers/headphones while singing. */
+	micMonitor: false,
 });

@@ -2,6 +2,7 @@ import { MediaItem, PlayState } from "@luna/lib";
 
 import { enterWebPlayer, restoreQuality } from "../audio/quality";
 import type { VocalReducer } from "../audio/vocalReducer";
+import { SingPanel } from "./SingPanel";
 import { findActiveLine, wordProgress } from "../lyrics/activeLine";
 import { getLyrics } from "../lyrics/providers";
 import type { Lyrics } from "../lyrics/types";
@@ -34,6 +35,8 @@ export class KaraokeView {
 	private vocalValue!: HTMLSpanElement;
 	private audioStatus!: HTMLSpanElement;
 	private audioTask: Promise<void> = Promise.resolve();
+	private sing?: SingPanel;
+	private itemId?: unknown;
 
 	private lyrics?: Lyrics;
 	private lineEls: HTMLDivElement[] = [];
@@ -59,13 +62,17 @@ export class KaraokeView {
 		window.addEventListener("resize", this.onResize);
 		this.raf = requestAnimationFrame(this.frame);
 		this.reducer.setLevel(settings.vocalLevel);
-		if (settings.vocalLevel < 1) this.startAudio();
+		if (settings.vocalLevel < 1) void this.ensureAudio();
 		const item = await MediaItem.fromPlaybackContext();
 		if (item) await this.load(item);
 	}
 
 	close() {
 		if (!this.root) return;
+		if (this.sing && !this.sing.canClose()) return;
+		this.sing?.destroy();
+		this.sing = undefined;
+		this.itemId = undefined;
 		cancelAnimationFrame(this.raf);
 		document.removeEventListener("keydown", this.onKey, true);
 		window.removeEventListener("resize", this.onResize);
@@ -81,17 +88,24 @@ export class KaraokeView {
 		this.onClose();
 	}
 
-	/** Switch TIDAL to the web player and route it through the vocal reducer. */
-	private startAudio() {
-		this.audioTask = this.audioTask.then(async () => {
-			if (!this.root || this.reducer.isEnabled) return;
+	/** Switch TIDAL to the web player and route it through the vocal reducer. Resolves true when active. */
+	private ensureAudio(): Promise<boolean> {
+		const task = this.audioTask.then(async () => {
+			if (!this.root) return false;
+			if (this.reducer.isEnabled) return true;
 			this.setAudioStatus("Switching to HIGH quality…");
 			const ok = await enterWebPlayer().catch(() => false);
-			if (!this.root) return;
-			if (!ok) return this.setAudioStatus("Vocal control unavailable");
+			if (!this.root) return false;
+			if (!ok) {
+				this.setAudioStatus("Vocal control unavailable");
+				return false;
+			}
 			await this.reducer.enable();
 			this.setAudioStatus("");
+			return true;
 		});
+		this.audioTask = task.then(() => {});
+		return task;
 	}
 
 	private setAudioStatus(text: string) {
@@ -104,7 +118,7 @@ export class KaraokeView {
 		settings.vocalLevel = level;
 		this.reducer.setLevel(level);
 		this.showVocalLevel();
-		if (level < 1) this.startAudio();
+		if (level < 1) void this.ensureAudio();
 	}
 
 	private showVocalLevel() {
@@ -117,6 +131,11 @@ export class KaraokeView {
 		if (!this.root) return;
 		const token = ++this.loadToken;
 		this.clock.reset();
+		// Quality switches reload the same track; only a different track ends the song
+		if (item.id !== this.itemId) {
+			if (this.itemId !== undefined) void this.sing?.onTrackChange();
+			this.itemId = item.id;
+		}
 		this.showMessage("Loading lyrics…");
 
 		const [title, artist, cover] = await Promise.all([
@@ -127,6 +146,7 @@ export class KaraokeView {
 		if (token !== this.loadToken || !this.root) return;
 		this.titleEl.textContent = title ?? "";
 		this.artistEl.textContent = artist ?? "";
+		this.sing?.setSongTitle([artist, title].filter(Boolean).join(" - "));
 		if (cover) {
 			this.cover.src = cover;
 			this.cover.hidden = false;
@@ -160,11 +180,13 @@ export class KaraokeView {
 		close.title = "Close (Esc)";
 		close.setAttribute("aria-label", "Close karaoke");
 		close.onclick = () => this.close();
-		header.append(this.cover, meta, el("div", "ts-spacer"), this.badge, close);
+		this.sing = new SingPanel(root, this.reducer, () => this.ensureAudio());
+		header.append(this.cover, meta, el("div", "ts-spacer"), this.sing.scoreEl, this.badge, close);
 
 		this.lyricsBox = el("div", "ts-lyrics");
 		this.scroller = el("div", "ts-scroller");
 		this.lyricsBox.append(this.scroller);
+		this.sing.mount(this.lyricsBox);
 
 		const footer = el("div", "ts-footer");
 
@@ -192,11 +214,11 @@ export class KaraokeView {
 		plus.onclick = () => this.nudge(100);
 		const sync = el("div", "ts-sync");
 		sync.append(minus, this.offsetEl, plus);
-		footer.append(vocals, this.audioStatus, el("div", "ts-spacer"), sync, el("div", "ts-spacer"), el("span", "ts-hint", "Click a line to jump · Esc to close"));
+		footer.append(vocals, this.sing.singBtn, this.sing.recBtn, this.audioStatus, el("div", "ts-spacer"), sync, el("div", "ts-spacer"), el("span", "ts-hint", "Click a line to jump · Esc to close"));
 		this.updateOffset();
 		this.showVocalLevel();
 
-		root.append(this.bg, header, this.lyricsBox, footer);
+		root.append(this.bg, header, this.lyricsBox, this.sing.lane, footer);
 		document.body.append(root);
 		this.root = root;
 	}
@@ -253,11 +275,16 @@ export class KaraokeView {
 	private frame = () => {
 		this.raf = requestAnimationFrame(this.frame);
 		const lyrics = this.lyrics;
-		if (!lyrics?.synced) return;
+		if (!lyrics?.synced) {
+			this.sing?.frame(-1);
+			return;
+		}
 
 		// The vocal reducer delays the audio slightly; follow what's heard, not what's decoded
 		const t = this.clock.now() - this.reducer.latency + settings.offsetMs / 1000 + LEAD_IN;
 		const idx = findActiveLine(lyrics.lines, t);
+		// Instrumental breaks aren't scored
+		this.sing?.frame(idx >= 0 && lyrics.lines[idx].text ? idx : -1);
 		if (idx !== this.active) this.setActive(idx);
 		if (idx < 0) return;
 

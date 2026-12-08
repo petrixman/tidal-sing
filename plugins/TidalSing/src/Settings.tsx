@@ -8,6 +8,7 @@ export const Settings = () => {
 	const [offsetMs, setOffsetMs] = React.useState(settings.offsetMs);
 	const [useLrclib, setUseLrclib] = React.useState(settings.useLrclib);
 	const [estimateWords, setEstimateWords] = React.useState(settings.estimateWords);
+	const [micMonitor, setMicMonitor] = React.useState(settings.micMonitor);
 
 	return (
 		<LunaSettings>
@@ -38,6 +39,15 @@ export const Settings = () => {
 				onChange={(_: unknown, checked?: boolean) => {
 					settings.estimateWords = !!checked;
 					setEstimateWords(!!checked);
+				}}
+			/>
+			<LunaSwitchSetting
+				title="Hear yourself"
+				desc="Play your microphone through your headphones while singing. Use headphones, or it will feed back."
+				checked={micMonitor}
+				onChange={(_: unknown, checked?: boolean) => {
+					settings.micMonitor = !!checked;
+					setMicMonitor(!!checked);
 				}}
 			/>
 		</LunaSettings>

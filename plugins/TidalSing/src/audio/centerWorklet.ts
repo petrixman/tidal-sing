@@ -84,11 +84,14 @@ function processorMain(name: string, N: number) {
 		private inR = new Float32Array(N);
 		private outL = new Float32Array(N);
 		private outR = new Float32Array(N);
+		private outC = new Float32Array(N);
 		private pos = 0;
 		private reL = new Float32Array(N);
 		private imL = new Float32Array(N);
 		private reR = new Float32Array(N);
 		private imR = new Float32Array(N);
+		private reC = new Float32Array(N);
+		private imC = new Float32Array(N);
 		private sLL = new Float32Array(BINS);
 		private sRR = new Float32Array(BINS);
 		private sLRr = new Float32Array(BINS);
@@ -117,13 +120,18 @@ function processorMain(name: string, N: number) {
 			}
 		}
 
+		/**
+		 * Output 0: the song with the center reduced by `amount` (stereo).
+		 * Output 1: the isolated center itself (mono), always full strength. It's mostly the lead
+		 * vocal, used as the pitch reference for scoring.
+		 */
 		process(inputs: Float32Array[][], outputs: Float32Array[][]) {
 			const input = inputs[0];
-			const output = outputs[0];
 			const L = input[0];
 			const R = input[1] ?? input[0];
-			const oL = output[0];
-			const oR = output[1] ?? output[0];
+			const oL = outputs[0][0];
+			const oR = outputs[0][1] ?? oL;
+			const oC = outputs[1]?.[0];
 			const frames = oL.length;
 			for (let i = 0; i < frames; i++) {
 				const p = this.pos;
@@ -131,8 +139,10 @@ function processorMain(name: string, N: number) {
 				this.inR[p] = R ? R[i] : 0;
 				oL[i] = this.outL[p];
 				oR[i] = this.outR[p];
+				if (oC) oC[i] = this.outC[p];
 				this.outL[p] = 0;
 				this.outR[p] = 0;
+				this.outC[p] = 0;
 				this.pos = (p + 1) % N;
 				if (this.pos % HOP === 0) this.frame();
 			}
@@ -141,7 +151,7 @@ function processorMain(name: string, N: number) {
 
 		/** One STFT frame over the last N input samples; overlap-adds N output samples. */
 		private frame() {
-			const { reL, imL, reR, imR, sLL, sRR, sLRr, band } = this;
+			const { reL, imL, reR, imR, reC, imC, sLL, sRR, sLRr, band } = this;
 			const start = this.pos; // oldest sample in the ring
 			for (let i = 0; i < N; i++) {
 				const j = (start + i) % N;
@@ -154,55 +164,55 @@ function processorMain(name: string, N: number) {
 			this.amount += (this.target - this.amount) * 0.25;
 			const amount = this.amount;
 
-			if (amount > 0.001) {
-				fft(reL, imL, false);
-				fft(reR, imR, false);
-				for (let k = 0; k < BINS; k++) {
-					const lr = reL[k], li = imL[k], rr = reR[k], ri = imR[k];
-					const pLL = lr * lr + li * li;
-					const pRR = rr * rr + ri * ri;
-					const cross = lr * rr + li * ri; // Re(L·conj(R))
-					sLL[k] = SMOOTH * sLL[k] + (1 - SMOOTH) * pLL;
-					sRR[k] = SMOOTH * sRR[k] + (1 - SMOOTH) * pRR;
-					sLRr[k] = SMOOTH * sLRr[k] + (1 - SMOOTH) * cross;
-					if (band[k] === 0) continue;
-					const denom = sLL[k] + sRR[k] + 1e-12;
-					// 1 when both channels carry the same signal, 0 when uncorrelated/opposite or one-sided
-					const similarity = (2 * sLRr[k]) / denom;
-					let w = (similarity - THRESHOLD) / RAMP;
-					w = w <= 0 ? 0 : w >= 1 ? 1 : w * w * (3 - 2 * w);
-					const g = amount * w * band[k];
-					if (g === 0) continue;
-					// Center estimate C = (L+R)/2, subtracted from both channels
-					const cr = 0.5 * (lr + rr) * g;
-					const ci = 0.5 * (li + ri) * g;
-					reL[k] = lr - cr;
-					imL[k] = li - ci;
-					reR[k] = rr - cr;
-					imR[k] = ri - ci;
-				}
-				// Restore conjugate symmetry for the real inverse transform
-				for (let k = 1; k < N / 2; k++) {
-					reL[N - k] = reL[k];
-					imL[N - k] = -imL[k];
-					reR[N - k] = reR[k];
-					imR[N - k] = -imR[k];
-				}
-				fft(reL, imL, true);
-				fft(reR, imR, true);
-				const scale = NORM / N;
-				for (let i = 0; i < N; i++) {
-					const j = (start + i) % N;
-					this.outL[j] += reL[i] * win[i] * scale;
-					this.outR[j] += reR[i] * win[i] * scale;
-				}
-			} else {
-				// Bypass path: same windowing so latency and gain match exactly
-				for (let i = 0; i < N; i++) {
-					const j = (start + i) % N;
-					this.outL[j] += reL[i] * win[i] * NORM;
-					this.outR[j] += reR[i] * win[i] * NORM;
-				}
+			fft(reL, imL, false);
+			fft(reR, imR, false);
+			reC.fill(0);
+			imC.fill(0);
+			for (let k = 0; k < BINS; k++) {
+				const lr = reL[k], li = imL[k], rr = reR[k], ri = imR[k];
+				const pLL = lr * lr + li * li;
+				const pRR = rr * rr + ri * ri;
+				const cross = lr * rr + li * ri; // Re(L·conj(R))
+				sLL[k] = SMOOTH * sLL[k] + (1 - SMOOTH) * pLL;
+				sRR[k] = SMOOTH * sRR[k] + (1 - SMOOTH) * pRR;
+				sLRr[k] = SMOOTH * sLRr[k] + (1 - SMOOTH) * cross;
+				if (band[k] === 0) continue;
+				const denom = sLL[k] + sRR[k] + 1e-12;
+				// 1 when both channels carry the same signal, 0 when uncorrelated/opposite or one-sided
+				const similarity = (2 * sLRr[k]) / denom;
+				let w = (similarity - THRESHOLD) / RAMP;
+				w = w <= 0 ? 0 : w >= 1 ? 1 : w * w * (3 - 2 * w);
+				const g = w * band[k];
+				if (g === 0) continue;
+				// Center estimate C = g·(L+R)/2, subtracted from both channels by `amount`
+				const cr = 0.5 * (lr + rr) * g;
+				const ci = 0.5 * (li + ri) * g;
+				reC[k] = cr;
+				imC[k] = ci;
+				reL[k] = lr - amount * cr;
+				imL[k] = li - amount * ci;
+				reR[k] = rr - amount * cr;
+				imR[k] = ri - amount * ci;
+			}
+			// Restore conjugate symmetry for the real inverse transforms
+			for (let k = 1; k < N / 2; k++) {
+				reL[N - k] = reL[k];
+				imL[N - k] = -imL[k];
+				reR[N - k] = reR[k];
+				imR[N - k] = -imR[k];
+				reC[N - k] = reC[k];
+				imC[N - k] = -imC[k];
+			}
+			fft(reL, imL, true);
+			fft(reR, imR, true);
+			fft(reC, imC, true);
+			const scale = NORM / N;
+			for (let i = 0; i < N; i++) {
+				const j = (start + i) % N;
+				const ws = win[i] * scale;
+				this.outL[j] += reL[i] * ws;
+				this.outR[j] += reR[i] * ws;
+				this.outC[j] += reC[i] * ws;
 			}
 		}
 	}

@@ -178,6 +178,72 @@ export const css = /* css */ `
 #tidal-sing-overlay .ts-offset { min-width: 90px; text-align: center; opacity: 0.8; font-variant-numeric: tabular-nums; }
 #tidal-sing-overlay .ts-hint { opacity: 0.45; }
 
+/* Singing: toggles, score, pitch lane, ratings, dialogs */
+#tidal-sing-overlay button.ts-toggle.ts-on { background: rgba(255,255,255,0.92); color: #111; }
+#tidal-sing-overlay button.ts-rec.ts-on { background: #ff4d5e; color: #fff; animation: ts-pulse 1.6s ease-in-out infinite; }
+@keyframes ts-pulse { 50% { box-shadow: 0 0 0 6px rgba(255,77,94,0.25); } }
+#tidal-sing-overlay button.ts-btn[disabled] { opacity: 0.5; cursor: default; }
+#tidal-sing-overlay button.ts-primary { background: #fff; color: #111; }
+#tidal-sing-overlay button.ts-primary:hover { background: #e6e6e6; }
+#tidal-sing-overlay button.ts-danger:hover { background: rgba(255,77,94,0.35); }
+
+#tidal-sing-overlay .ts-score { display: flex; flex-direction: column; align-items: flex-end; margin-right: 8px; line-height: 1.1; }
+#tidal-sing-overlay .ts-score-num { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; }
+#tidal-sing-overlay .ts-score-label { font-size: 12px; opacity: 0.65; }
+
+#tidal-sing-overlay .ts-lane {
+	position: relative;
+	display: block;
+	height: 96px;
+	margin: 0 40px 14px;
+	border-radius: 12px;
+	background: rgba(0,0,0,0.22);
+}
+
+#tidal-sing-overlay .ts-rating {
+	position: absolute;
+	right: 8vw;
+	top: 34%;
+	font-size: clamp(24px, 3vw, 44px);
+	font-weight: 900;
+	letter-spacing: 0.02em;
+	text-shadow: 0 4px 24px rgba(0,0,0,0.5);
+	opacity: 0;
+	transform: translateY(10px) scale(0.9);
+	transition: opacity 180ms, transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+	pointer-events: none;
+}
+#tidal-sing-overlay .ts-rating.ts-show { opacity: 1; transform: none; }
+
+#tidal-sing-overlay .ts-take, #tidal-sing-overlay .ts-results {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background: rgba(0,0,0,0.45);
+	animation: ts-fade-in 200ms ease-out;
+	z-index: 2;
+}
+#tidal-sing-overlay .ts-card {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 12px;
+	min-width: 360px;
+	max-width: 560px;
+	padding: 28px 32px;
+	border-radius: 20px;
+	background: rgba(24,24,30,0.92);
+	box-shadow: 0 24px 80px rgba(0,0,0,0.5);
+	text-align: center;
+}
+#tidal-sing-overlay .ts-card-title { font-size: 22px; font-weight: 800; }
+#tidal-sing-overlay .ts-card-sub { font-size: 14px; opacity: 0.7; word-break: break-word; }
+#tidal-sing-overlay .ts-card audio { width: 100%; }
+#tidal-sing-overlay .ts-card-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 6px; }
+#tidal-sing-overlay .ts-big-grade { font-size: 96px; font-weight: 900; line-height: 1; background: linear-gradient(135deg, #fff, #9be7ff); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+
 /* Player-bar entry button */
 button.tidal-sing-entry svg { width: 20px; height: 20px; }
 button.tidal-sing-entry[aria-pressed="true"] { color: var(--wave-color-solid-accent-fill, #33ffee); }
