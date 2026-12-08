@@ -36,7 +36,7 @@ export async function ensureHelper(): Promise<Health> {
 	} catch {
 		health = undefined;
 	}
-	if (!settings.helperDir) throw new Error("Set the helper folder in TidalSing settings");
+	if (!settings.helperDir) throw new Error("Set up the AI helper (tidal-sing-helper.zip from the TIDAL Sing releases), then set its folder in TidalSing settings");
 	const started = await startHelper(settings.helperDir, HELPER_PORT);
 	if (!started.ok) throw new Error(started.message);
 	// Python + model import takes a few seconds

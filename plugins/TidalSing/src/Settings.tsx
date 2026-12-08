@@ -78,7 +78,7 @@ export const Settings = () => {
 			</LunaSelectSetting>
 			<LunaTextSetting
 				title="Helper folder"
-				desc="The folder containing tidal_sing_helper.py (the repo's helper folder, after running install.ps1). The plugin starts the helper when it's needed."
+				desc="Download tidal-sing-helper.zip from github.com/petrixman/tidal-sing/releases, unzip it, run install.ps1, then paste that folder's path here. The plugin starts the helper when it's needed."
 				value={helperDir}
 				onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
 					settings.helperDir = e.target.value.trim();

@@ -2,9 +2,12 @@ name: "[master] Release"
 
 on:
  push:
+  branches: [main]
   paths-ignore:
    - "**/*.md"
+   - "docs/**"
    - ".vscode/**"
+ workflow_dispatch:
 
 jobs:
  Build:
@@ -14,6 +17,8 @@ jobs:
   name: Release latest on GitHub
   needs: Build
   runs-on: ubuntu-latest
+  permissions:
+   contents: write
 
   steps:
    - name: Download All Artifacts
@@ -23,10 +28,10 @@ jobs:
       path: ./dist/
 
    - name: Publish latest release on GitHub
-     uses: marvinpinto/action-automatic-releases@latest
-     with:
-      repo_token: ${{ secrets.GITHUB_TOKEN }}
-      automatic_release_tag: latest
-      prerelease: false
-      title: Latest Release
-      files: ./dist/**
+     env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+     run: |
+      gh release delete latest --cleanup-tag --yes || true
+      gh release create latest ./dist/* --target "$GITHUB_SHA" --title "Latest Release" \
+       --notes "Install in TIDAL: Luna Settings → Plugin Store → add store https://github.com/${GH_REPO}/releases/download/latest/store.json. AI helper: download tidal-sing-helper.zip, unzip, run install.ps1 (see the README)."

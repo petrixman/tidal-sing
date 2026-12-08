@@ -23,12 +23,17 @@ An optional local AI helper separates each song into vocals and instrumental, so
 
 ## Install
 
-Store releases are not available yet. Until then, install from source (see [Development](#development)):
-
 1. Install [TidaLuna](https://github.com/Inrixia/TidaLuna) into the TIDAL desktop app.
-2. Build and serve the plugin with `pnpm run watch`.
-3. In TIDAL, open **Luna Settings → Plugin Store → DEV** and enable **TidalSing**.
+2. In TIDAL, open **Luna Settings → Plugin Store**, and add this store URL:
+
+   ```text
+   https://github.com/petrixman/tidal-sing/releases/download/latest/store.json
+   ```
+
+3. Install **TidalSing** from the store.
 4. Optional, recommended: set up the [AI helper](#ai-vocal-separation).
+
+Luna offers new versions from the store as they are released.
 
 ## Features
 
@@ -71,14 +76,14 @@ Settings are in **Luna Settings → TidalSing**: sync offset, LRCLIB fallback, w
 The helper is optional but makes the biggest difference. It splits each song from TIDAL's lossless source with the models [Ultimate Vocal Remover](https://github.com/Anjok07/ultimatevocalremovergui) uses, through [audio-separator](https://github.com/nomadkaraoke/python-audio-separator).
 
 1. Install [Python](https://www.python.org/downloads/) 3.10 or newer.
-2. Run the installer from the repository folder:
+2. Download [tidal-sing-helper.zip](https://github.com/petrixman/tidal-sing/releases/download/latest/tidal-sing-helper.zip), unzip it to a folder you'll keep, and run the installer from that folder:
 
    ```powershell
-   powershell -ExecutionPolicy Bypass -File helper\install.ps1
+   powershell -ExecutionPolicy Bypass -File install.ps1
    ```
 
    It detects your GPU and installs the matching runtime. Add `-Device cuda`, `-Device directml` or `-Device cpu` to choose one yourself.
-3. In TIDAL, open **Luna Settings → TidalSing → Helper folder** and paste the full path of the `helper` folder.
+3. In TIDAL, open **Luna Settings → TidalSing → Helper folder** and paste the full path of that folder.
 
 The plugin starts the helper when karaoke needs it, and the helper exits after 10 idle minutes. Models download on first use.
 
@@ -118,10 +123,10 @@ Switching between HIGH and your usual quality reloads the track. TIDAL Sing retu
 
 Use **−** / **+** in the karaoke view. The offset is saved.
 
-To see what the helper is doing, run it yourself in a terminal:
+To see what the helper is doing, run it yourself in a terminal from the helper folder:
 
 ```powershell
-helper\.venv\Scripts\python helper\tidal_sing_helper.py -v
+.venv\Scripts\python tidal_sing_helper.py -v
 ```
 
 ## Development

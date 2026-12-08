@@ -1,9 +1,12 @@
 {
 	"name": "@luna/tidal-sing",
-	"description": "Karaoke mode for TIDAL: word-synced lyrics, vocal reduction and pitch scoring",
+	"version": "1.0.0",
+	"description": "Karaoke for TIDAL: word-synced lyrics, AI vocal removal, pitch scoring and recording",
 	"author": {
-		"name": "Petrix"
+		"name": "Petrix",
+		"url": "https://github.com/petrixman"
 	},
+	"homepage": "https://github.com/petrixman/tidal-sing",
 	"main": "./src/index.ts",
 	"type": "module"
 }

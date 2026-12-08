@@ -1,6 +1,16 @@
 {
 	"name": "tidal-sing",
-	"description": "Apple Music Sing-style karaoke for TIDAL (TidaLuna plugins)",
+	"private": true,
+	"description": "TIDAL Sing: Apple Music Sing-style karaoke for TIDAL",
+	"author": {
+		"name": "Petrix",
+		"url": "https://github.com/petrixman"
+	},
+	"homepage": "https://github.com/petrixman/tidal-sing",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/petrixman/tidal-sing"
+	},
 	"type": "module",
 	"scripts": {
 		"watch": "concurrently \"pnpm:build --watch\" pnpm:serve",
