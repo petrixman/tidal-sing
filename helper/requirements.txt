@@ -1,2 +1,2 @@
-audio-separator[cpu]>=0.49
+audio-separator>=0.49
 audioread

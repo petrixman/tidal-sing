@@ -87,7 +87,7 @@ The plugin starts the helper when karaoke needs it, and the helper exits after 1
 | Fast | MDX-Net Inst HQ 5 | a few seconds | about a third of the song's length |
 | Best | BS-Roformer (viperx 1297) | a few seconds | about 5× the song's length |
 
-**Auto** (the default) uses Best on an NVIDIA GPU and Fast otherwise. If you choose Best on a CPU, the fast version plays first and Best replaces it when it's ready. Songs further down your queue are prepared ahead. AMD and Intel GPUs accelerate the fast model through DirectML. The Best model needs CUDA for GPU speed.
+**Auto** (the default) uses Best on an NVIDIA GPU and Fast otherwise. If you choose Best on a CPU, the fast version plays first and Best replaces it when it's ready. Songs further down your queue are prepared ahead. AMD and Intel GPUs can run the fast model through DirectML. On first start the helper times DirectML against your CPU and keeps the faster one, since integrated GPUs are often slower. The Best model needs CUDA for GPU speed.
 
 Separated songs are kept in `%LOCALAPPDATA%\tidal-sing\stems` (the newest 150).
 

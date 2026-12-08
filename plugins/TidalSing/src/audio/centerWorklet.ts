@@ -101,8 +101,8 @@ function processorMain(name: string, N: number) {
 
 		constructor() {
 			super();
-			// Start above the bass guitar and kick body (they're mixed center too); vocals live mostly above
-			this.setBand(220, 14000);
+			// Leave the low end alone (bass and kick are mixed center too)
+			this.setBand(120, 14000);
 			this.port.onmessage = (e: MessageEvent) => {
 				const d = e.data as { amount?: number; low?: number; high?: number };
 				if (d.amount !== undefined) this.target = Math.min(1, Math.max(0, d.amount));

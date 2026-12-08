@@ -44,6 +44,8 @@ export class VocalReducer {
 	private enabled = false;
 	private level = 1;
 	private stems?: StemPlayer;
+	/** TIDAL's volume, applied to the stems (TIDAL's own audio already has it applied). */
+	private readonly listenGain: GainNode;
 
 	/** What the listener hears: the song after vocal reduction (stereo). Connect recorders here. */
 	readonly songTap: GainNode;
@@ -53,6 +55,8 @@ export class VocalReducer {
 	constructor(unloads: Set<LunaUnload>) {
 		this.songTap = new GainNode(this.s.ctx);
 		this.vocalTap = new GainNode(this.s.ctx, { channelCount: 1, channelCountMode: "explicit" });
+		this.listenGain = new GainNode(this.s.ctx);
+		this.listenGain.connect(this.s.ctx.destination);
 		unloads.add(() => this.dispose());
 	}
 
@@ -82,6 +86,14 @@ export class VocalReducer {
 	}
 
 	/**
+	 * Follow TIDAL's volume slider for the stems. TIDAL applies its volume on the <video>
+	 * element, which the stems bypass. @param volume 0..1
+	 */
+	setListeningVolume(volume: number) {
+		if (Math.abs(this.listenGain.gain.value - volume) > 0.001) this.listenGain.gain.setTargetAtTime(volume, this.s.ctx.currentTime, 0.03);
+	}
+
+	/**
 	 * Play separated stems instead of TIDAL's audio (which stays routed to us, muted), or pass
 	 * undefined to go back to the center remover. Only while enabled.
 	 */
@@ -96,7 +108,7 @@ export class VocalReducer {
 		if (player) {
 			this.node?.disconnect();
 			player.setVocalLevel(this.level);
-			player.output.connect(ctx.destination);
+			player.output.connect(this.listenGain);
 			player.output.connect(this.songTap);
 			player.vocalOut.connect(this.vocalTap);
 		} else if (this.node) {
@@ -177,6 +189,7 @@ export class VocalReducer {
 		this.node?.disconnect();
 		this.songTap.disconnect();
 		this.vocalTap.disconnect();
+		this.listenGain.disconnect();
 		this.node?.port.close();
 		this.node = undefined;
 		this.ready = undefined;

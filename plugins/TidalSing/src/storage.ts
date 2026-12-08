@@ -15,6 +15,8 @@ export const settings = await ReactiveStore.getPluginStorage("TidalSing", {
 	micMonitor: false,
 	/** Use the local AI helper to separate vocals (falls back to the basic remover). */
 	aiStems: true,
+	/** "fast" (MDX-Net), "best" (BS-Roformer, swapped in when ready) or "auto" (best when the machine is quick enough). */
+	aiQuality: "auto" as "auto" | "fast" | "best",
 	/** Folder with tidal_sing_helper.py and its .venv, so the plugin can start it. */
 	helperDir: "",
 });

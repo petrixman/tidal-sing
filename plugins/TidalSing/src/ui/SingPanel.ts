@@ -124,7 +124,8 @@ export class SingPanel {
 		this.line = line;
 		if (this.recorder) {
 			const pc = redux.store.getState().playbackControls;
-			this.recorder.setListeningVolume(pc.muted ? 1 : pc.volume / 100);
+			// Stems reach the recorder at full level; TIDAL's own audio has its volume applied already
+			this.recorder.setListeningVolume(this.reducer.usingStems || pc.muted ? 1 : pc.volume / 100);
 			if (PlayState.playing) this.recorder.resume();
 			else this.recorder.pause();
 			if (this.recorder.state !== "inactive") this.recBtn.textContent = `■ ${fmtTime(this.recorder.elapsed)}`;

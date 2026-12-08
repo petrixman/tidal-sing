@@ -6,6 +6,7 @@ import { startHelper } from "./helperProcess.native";
 export const HELPER_PORT = 47823;
 const BASE = `http://127.0.0.1:${HELPER_PORT}`;
 
+export type Quality = "fast" | "best";
 export type StemStatus = { state: "missing" | "queued" | "running" | "done" | "error"; progress: number; eta?: number; error?: string };
 export type Stems = { vocals: AudioBuffer; instrumental: AudioBuffer };
 
@@ -17,7 +18,15 @@ async function json<T>(path: string, init?: RequestInit): Promise<T> {
 	return res.json() as Promise<T>;
 }
 
-type Health = { ok: boolean; version: string; model: string; cacheDir: string };
+export type Health = {
+	ok: boolean;
+	version: string;
+	device?: "cuda" | "directml" | "cpu";
+	deviceName?: string;
+	/** speed = seconds of processing per second of audio */
+	qualities?: Record<Quality, { model: string; speed: number }>;
+	cacheDir: string;
+};
 let health: Health | undefined;
 
 /** Is the helper up? Starts it from the configured folder if not. */
@@ -42,41 +51,50 @@ export async function ensureHelper(): Promise<Health> {
 	throw new Error("Helper didn't start");
 }
 
-export const status = (id: string) => json<StemStatus>(`/status/${encodeURIComponent(id)}`);
+export const status = (id: string, quality: Quality) => json<StemStatus>(`/status/${encodeURIComponent(id)}?quality=${quality}`);
 
-const submit = (id: string, priority: boolean) =>
-	json<StemStatus>("/separate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ trackId: id, priority }) });
+const submit = (id: string, quality: Quality, priority: number) =>
+	json<StemStatus>("/separate", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ trackId: id, quality, priority }),
+	});
 
 const preparing = new Map<string, Promise<void>>();
 
 /**
- * Make sure the helper has (or is making) stems for a track: download the lossless source into
- * its cache and queue it. `priority` puts it in front of prefetched tracks.
+ * Make sure the helper has (or is making) stems for a track in each of `jobs`' qualities:
+ * download the lossless source into its cache if needed, then queue them. Lower priority numbers
+ * run first.
  */
-export function prepare(item: MediaItem, priority: boolean): Promise<void> {
+export function prepare(item: MediaItem, jobs: { quality: Quality; priority: number }[]): Promise<void> {
 	const id = String(item.id);
-	let p = preparing.get(id);
+	const key = `${id}:${jobs.map((j) => j.quality + j.priority).join()}`;
+	let p = preparing.get(key);
 	if (!p) {
 		p = (async () => {
 			const h = await ensureHelper();
-			const s = await status(id);
-			if (s.state === "done" || s.state === "queued" || s.state === "running") {
-				if (priority) await submit(id, true);
-				return;
+			let downloaded = false;
+			for (const j of jobs) {
+				let r = await submit(id, j.quality, j.priority);
+				// The helper deletes the source once nothing needs it; fetch it again for new jobs
+				if (r.state === "error" && r.error === "source.flac not found" && !downloaded) {
+					await item.download([h.cacheDir, id, "source.flac"], "LOSSLESS");
+					downloaded = true;
+					r = await submit(id, j.quality, j.priority);
+				}
+				if (r.state === "error") throw new Error(r.error);
 			}
-			await item.download([h.cacheDir, id, "source.flac"], "LOSSLESS");
-			const r = await submit(id, priority);
-			if (r.state === "error") throw new Error(r.error);
-		})().finally(() => preparing.delete(id));
-		preparing.set(id, p);
+		})().finally(() => preparing.delete(key));
+		preparing.set(key, p);
 	}
 	return p;
 }
 
 /** Wait for stems, reporting progress. Throws on helper errors. */
-export async function waitForStems(id: string, onProgress: (s: StemStatus) => void, isCancelled: () => boolean): Promise<boolean> {
+export async function waitForStems(id: string, quality: Quality, onProgress: (s: StemStatus) => void, isCancelled: () => boolean): Promise<boolean> {
 	while (!isCancelled()) {
-		const s = await status(id);
+		const s = await status(id, quality);
 		onProgress(s);
 		if (s.state === "done") return true;
 		if (s.state === "error") throw new Error(s.error ?? "separation failed");
@@ -87,9 +105,9 @@ export async function waitForStems(id: string, onProgress: (s: StemStatus) => vo
 }
 
 /** Fetch and decode both stems. */
-export async function loadStems(id: string, ctx: BaseAudioContext): Promise<Stems> {
+export async function loadStems(id: string, quality: Quality, ctx: BaseAudioContext): Promise<Stems> {
 	const get = async (stem: string) => {
-		const res = await fetch(`${BASE}/stems/${encodeURIComponent(id)}/${stem}`);
+		const res = await fetch(`${BASE}/stems/${encodeURIComponent(id)}/${stem}?quality=${quality}`);
 		if (!res.ok) throw new Error(`stem ${stem}: HTTP ${res.status}`);
 		return ctx.decodeAudioData(await res.arrayBuffer());
 	};

@@ -1,6 +1,6 @@
 import React from "react";
 
-import { LunaNumberSetting, LunaSettings, LunaSwitchSetting, LunaTextSetting } from "@luna/ui";
+import { LunaNumberSetting, LunaSelectItem, LunaSelectSetting, LunaSettings, LunaSwitchSetting, LunaTextSetting } from "@luna/ui";
 
 import { settings } from "./storage";
 
@@ -10,6 +10,7 @@ export const Settings = () => {
 	const [estimateWords, setEstimateWords] = React.useState(settings.estimateWords);
 	const [micMonitor, setMicMonitor] = React.useState(settings.micMonitor);
 	const [aiStems, setAiStems] = React.useState(settings.aiStems);
+	const [aiQuality, setAiQuality] = React.useState(settings.aiQuality);
 	const [helperDir, setHelperDir] = React.useState(settings.helperDir);
 
 	return (
@@ -54,13 +55,27 @@ export const Settings = () => {
 			/>
 			<LunaSwitchSetting
 				title="AI vocal separation"
-				desc="Split each song into vocals and instrumental with an AI model running in the TIDAL Sing helper. Much cleaner than the basic remover. New songs take about half their length to process."
+				desc="Split each song into vocals and instrumental with an AI model running in the TIDAL Sing helper. Much cleaner than the basic remover."
 				checked={aiStems}
 				onChange={(_: unknown, checked?: boolean) => {
 					settings.aiStems = !!checked;
 					setAiStems(!!checked);
 				}}
 			/>
+			<LunaSelectSetting
+				title="AI quality"
+				desc="Fast: MDX-Net, ready in about a third of the song's length on a CPU. Best: BS-Roformer, cleaner and fuller, in seconds on an NVIDIA GPU but about 5x the song's length on a CPU (the fast version plays until it's ready, and queued songs are prepared ahead). Auto: Best on an NVIDIA GPU, otherwise Fast. Applies from the next song."
+				value={aiQuality}
+				onChange={(e: { target: { value: unknown } }) => {
+					const v = e.target.value as typeof settings.aiQuality;
+					settings.aiQuality = v;
+					setAiQuality(v);
+				}}
+			>
+				<LunaSelectItem value="auto">Auto</LunaSelectItem>
+				<LunaSelectItem value="fast">Fast</LunaSelectItem>
+				<LunaSelectItem value="best">Best</LunaSelectItem>
+			</LunaSelectSetting>
 			<LunaTextSetting
 				title="Helper folder"
 				desc="The folder containing tidal_sing_helper.py (the repo's helper folder, after running install.ps1). The plugin starts the helper when it's needed."

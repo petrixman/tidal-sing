@@ -141,6 +141,46 @@ export const css = /* css */ `
 	padding: 0 24px;
 }
 
+#tidal-sing-overlay .ts-seek {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 0 40px 14px;
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+}
+#tidal-sing-overlay .ts-time { min-width: 38px; opacity: 0.7; }
+#tidal-sing-overlay .ts-seek .ts-time:last-child { text-align: right; }
+#tidal-sing-overlay input.ts-seekbar {
+	flex: 1;
+	-webkit-appearance: none;
+	appearance: none;
+	height: 18px;
+	margin: 0;
+	background: transparent;
+	cursor: pointer;
+	--p: 0;
+}
+#tidal-sing-overlay input.ts-seekbar::-webkit-slider-runnable-track {
+	height: 4px;
+	border-radius: 2px;
+	background: linear-gradient(to right, rgba(255,255,255,0.9) calc(var(--p) * 100%), rgba(255,255,255,0.2) calc(var(--p) * 100%));
+	transition: height 0.12s;
+}
+#tidal-sing-overlay input.ts-seekbar:hover::-webkit-slider-runnable-track { height: 6px; }
+#tidal-sing-overlay input.ts-seekbar::-webkit-slider-thumb {
+	-webkit-appearance: none;
+	width: 12px;
+	height: 12px;
+	margin-top: -4px;
+	border-radius: 50%;
+	background: #fff;
+	opacity: 0;
+	transition: opacity 0.12s;
+}
+#tidal-sing-overlay input.ts-seekbar:hover::-webkit-slider-thumb,
+#tidal-sing-overlay input.ts-seekbar:active::-webkit-slider-thumb { opacity: 1; margin-top: -3px; }
 #tidal-sing-overlay .ts-footer {
 	position: relative;
 	display: flex;

@@ -7,7 +7,7 @@ import { SingPanel } from "./SingPanel";
 import { findActiveLine, wordProgress } from "../lyrics/activeLine";
 import { getLyrics } from "../lyrics/providers";
 import type { Lyrics } from "../lyrics/types";
-import { PlaybackClock } from "../playback";
+import { activeTrackVideo, PlaybackClock } from "../playback";
 import { settings } from "../storage";
 
 const SOURCE_LABEL: Record<string, string> = { tidal: "TIDAL", lrclib: "LRCLIB" };
@@ -19,6 +19,11 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
 	if (cls) e.className = cls;
 	if (text !== undefined) e.textContent = text;
 	return e;
+};
+
+const formatTime = (sec: number) => {
+	const s = Math.max(0, Math.floor(sec));
+	return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
 
 /** Fullscreen karaoke overlay. Plain DOM so the render loop stays cheap. */
@@ -40,6 +45,12 @@ export class KaraokeView {
 	private stems?: StemsController;
 	private aiEl!: HTMLSpanElement;
 	private itemId?: unknown;
+	private duration = 0;
+	private seekBar!: HTMLInputElement;
+	private timeEl!: HTMLSpanElement;
+	private totalEl!: HTMLSpanElement;
+	private seeking = false;
+	private shownSecond = -1;
 
 	private lyrics?: Lyrics;
 	private lineEls: HTMLDivElement[] = [];
@@ -150,6 +161,7 @@ export class KaraokeView {
 		if (item.id !== this.itemId) {
 			if (this.itemId !== undefined) void this.sing?.onTrackChange();
 			this.itemId = item.id;
+			this.duration = item.duration ?? 0;
 			void this.stems?.loadFor(item);
 		}
 		this.showMessage("Loading lyrics…");
@@ -204,6 +216,30 @@ export class KaraokeView {
 		this.lyricsBox.append(this.scroller);
 		this.sing.mount(this.lyricsBox);
 
+		const seek = el("div", "ts-seek");
+		this.timeEl = el("span", "ts-time", "0:00");
+		this.totalEl = el("span", "ts-time", "0:00");
+		this.seekBar = el("input", "ts-seekbar");
+		this.seekBar.type = "range";
+		this.seekBar.min = "0";
+		this.seekBar.max = "1000";
+		this.seekBar.step = "any";
+		this.seekBar.value = "0";
+		this.seekBar.setAttribute("aria-label", "Song position");
+		// Preview while dragging, seek on release
+		this.seekBar.addEventListener("pointerdown", () => (this.seeking = true));
+		this.seekBar.oninput = () => {
+			this.seeking = true;
+			this.seekBar.style.setProperty("--p", String(Number(this.seekBar.value) / 1000));
+			this.showTime(this.seekTarget());
+		};
+		this.seekBar.onchange = () => {
+			const t = this.seekTarget();
+			this.seeking = false;
+			if (this.duration > 0) PlayState.seek(t);
+		};
+		seek.append(this.timeEl, this.seekBar, this.totalEl);
+
 		const footer = el("div", "ts-footer");
 
 		const vocals = el("label", "ts-vocals");
@@ -237,7 +273,7 @@ export class KaraokeView {
 		this.updateOffset();
 		this.showVocalLevel();
 
-		root.append(this.bg, header, this.lyricsBox, this.sing.lane, footer);
+		root.append(this.bg, header, this.lyricsBox, this.sing.lane, seek, footer);
 		document.body.append(root);
 		this.root = root;
 	}
@@ -291,9 +327,33 @@ export class KaraokeView {
 		}
 	}
 
+	private seekTarget() {
+		return (Number(this.seekBar.value) / 1000) * this.duration;
+	}
+
+	private showTime(t: number) {
+		const s = Math.floor(t);
+		if (s === this.shownSecond) return;
+		this.shownSecond = s;
+		this.timeEl.textContent = formatTime(s);
+	}
+
+	private updateSeek(t: number) {
+		if (!this.duration) this.duration = activeTrackVideo()?.duration || 0;
+		const total = formatTime(this.duration);
+		if (this.totalEl.textContent !== total) this.totalEl.textContent = total;
+		if (this.seeking) return;
+		const p = this.duration > 0 ? Math.min(1, Math.max(0, t / this.duration)) : 0;
+		this.seekBar.value = String(p * 1000);
+		this.seekBar.style.setProperty("--p", p.toFixed(4));
+		this.showTime(t);
+	}
+
 	private frame = () => {
 		this.raf = requestAnimationFrame(this.frame);
 		this.stems?.frame();
+		const now = this.clock.now();
+		this.updateSeek(now);
 		const lyrics = this.lyrics;
 		if (!lyrics?.synced) {
 			this.sing?.frame(-1);
@@ -301,7 +361,7 @@ export class KaraokeView {
 		}
 
 		// The vocal reducer delays the audio slightly; follow what's heard, not what's decoded
-		const t = this.clock.now() - this.reducer.latency + settings.offsetMs / 1000 + LEAD_IN;
+		const t = now - this.reducer.latency + settings.offsetMs / 1000 + LEAD_IN;
 		const idx = findActiveLine(lyrics.lines, t);
 		// Instrumental breaks aren't scored
 		this.sing?.frame(idx >= 0 && lyrics.lines[idx].text ? idx : -1);

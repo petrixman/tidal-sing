@@ -1,5 +1,25 @@
 import { PlayState } from "@luna/lib";
 
+/** The <video> Shaka is playing the current track into, when TIDAL uses its web player. */
+export function activeTrackVideo(): HTMLVideoElement | undefined {
+	let best: HTMLVideoElement | undefined;
+	for (const v of document.querySelectorAll("video")) {
+		if (v.className !== "" || !v.src && !v.srcObject && v.readyState === 0) continue;
+		if (!v.paused) return v;
+		if (v.currentTime > 0 && !best) best = v;
+	}
+	return best;
+}
+
+/**
+ * Exact media position when TIDAL plays through its web player: the <video> element's clock,
+ * which is sample-accurate. TIDAL's own reported position updates in coarse steps (~250 ms).
+ */
+export function exactMediaTime(): number | undefined {
+	const v = activeTrackVideo();
+	return v && !v.paused ? v.currentTime : undefined;
+}
+
 /**
  * Smooth playback clock in seconds.
  *
@@ -18,6 +38,11 @@ export class PlaybackClock {
 
 	/** Current position in seconds. Call once per animation frame. */
 	now(): number {
+		const exact = exactMediaTime();
+		if (exact !== undefined) {
+			this.lastOut = exact;
+			return exact;
+		}
 		const raw = PlayState.currentTime;
 		const at = performance.now();
 		const playing = PlayState.playing;
