@@ -178,6 +178,20 @@ export const css = /* css */ `
 #tidal-sing-overlay .ts-offset { min-width: 90px; text-align: center; opacity: 0.8; font-variant-numeric: tabular-nums; }
 #tidal-sing-overlay .ts-hint { opacity: 0.45; }
 
+#tidal-sing-overlay .ts-ai {
+	font-size: 12px;
+	font-weight: 700;
+	padding: 4px 10px;
+	border-radius: 999px;
+	background: rgba(255,255,255,0.1);
+	white-space: nowrap;
+	cursor: default;
+}
+#tidal-sing-overlay .ts-ai[data-state="working"] { opacity: 0.75; animation: ts-breathe 1.6s ease-in-out infinite; }
+#tidal-sing-overlay .ts-ai[data-state="ready"] { background: linear-gradient(135deg, #7c5cff, #3ec6ff); color: #fff; }
+#tidal-sing-overlay .ts-ai[data-state="error"] { background: rgba(255,122,122,0.2); color: #ffb3b3; }
+@keyframes ts-breathe { 50% { opacity: 0.45; } }
+
 /* Singing: toggles, score, pitch lane, ratings, dialogs */
 #tidal-sing-overlay button.ts-toggle.ts-on { background: rgba(255,255,255,0.92); color: #111; }
 #tidal-sing-overlay button.ts-rec.ts-on { background: #ff4d5e; color: #fff; animation: ts-pulse 1.6s ease-in-out infinite; }

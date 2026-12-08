@@ -13,4 +13,8 @@ export const settings = await ReactiveStore.getPluginStorage("TidalSing", {
 	savedQuality: "",
 	/** Play your mic through the speakers/headphones while singing. */
 	micMonitor: false,
+	/** Use the local AI helper to separate vocals (falls back to the basic remover). */
+	aiStems: true,
+	/** Folder with tidal_sing_helper.py and its .venv, so the plugin can start it. */
+	helperDir: "",
 });

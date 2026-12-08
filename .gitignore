@@ -1,3 +1,7 @@
 node_modules/
 dist/
 pnpm-lock.yaml
+
+# Separation helper environment
+helper/.venv/
+__pycache__/

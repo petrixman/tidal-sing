@@ -1,6 +1,7 @@
 import type { LunaUnload } from "@luna/core";
 
 import { FFT_SIZE, loadCenterRemover } from "./centerWorklet";
+import type { StemPlayer } from "./stemPlayer";
 
 /**
  * Real-time vocal reduction. Routes TIDAL's track <video> elements through a spectral
@@ -42,6 +43,7 @@ export class VocalReducer {
 	private scan?: ReturnType<typeof setInterval>;
 	private enabled = false;
 	private level = 1;
+	private stems?: StemPlayer;
 
 	/** What the listener hears: the song after vocal reduction (stereo). Connect recorders here. */
 	readonly songTap: GainNode;
@@ -64,13 +66,45 @@ export class VocalReducer {
 
 	/** Extra delay the reducer adds to the audio, in seconds. */
 	get latency() {
-		return this.enabled ? FFT_SIZE / this.s.ctx.sampleRate : 0;
+		return this.enabled && !this.stems ? FFT_SIZE / this.s.ctx.sampleRate : 0;
+	}
+
+	/** Whether AI-separated stems are playing instead of the center remover. */
+	get usingStems() {
+		return !!this.stems;
 	}
 
 	/** 0 = vocals removed, 1 = original mix. */
 	setLevel(level: number) {
 		this.level = Math.min(1, Math.max(0, level));
 		this.post();
+		this.stems?.setVocalLevel(this.level);
+	}
+
+	/**
+	 * Play separated stems instead of TIDAL's audio (which stays routed to us, muted), or pass
+	 * undefined to go back to the center remover. Only while enabled.
+	 */
+	useStems(player: StemPlayer | undefined) {
+		if (player === this.stems) return;
+		const { ctx } = this.s;
+		if (this.stems) {
+			this.stems.output.disconnect();
+			this.stems.vocalOut.disconnect();
+		}
+		this.stems = player;
+		if (player) {
+			this.node?.disconnect();
+			player.setVocalLevel(this.level);
+			player.output.connect(ctx.destination);
+			player.output.connect(this.songTap);
+			player.vocalOut.connect(this.vocalTap);
+		} else if (this.node) {
+			this.node.disconnect();
+			this.node.connect(this.songTap, 0);
+			this.node.connect(this.vocalTap, 1);
+			if (this.enabled) this.node.connect(ctx.destination, 0);
+		}
 	}
 
 	/** Route the track players through the reducer. Only call while TIDAL uses the web player. */
@@ -92,6 +126,7 @@ export class VocalReducer {
 	/** Pass audio straight through again. */
 	disable() {
 		if (!this.enabled) return;
+		this.useStems(undefined);
 		this.enabled = false;
 		clearInterval(this.scan);
 		const { ctx, bus } = this.s;

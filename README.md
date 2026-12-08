@@ -13,7 +13,8 @@ Turn down the vocals, follow lyrics that light up word by word, and see how well
 | **Fullscreen karaoke view** | ✅ | Big active line, dimmed past and upcoming lines, blurred and drifting album-art background. Click a line to jump to it. |
 | **Word-by-word lyrics** | ✅ | Each word fills in as it's sung. Uses real word timings when a source has them, otherwise estimates them from line timing and syllable counts. |
 | **Timing offset** | ✅ | Nudge sync with the − / + buttons or `[` / `]`, saved across sessions. |
-| **Vocal slider** | ✅ | Turn the lead vocal down in real time. A spectral center-channel remover cuts only what's identical in both speakers, so the beat and stereo instruments stay intact. While karaoke is open TIDAL streams at HIGH (320 kbps) through its web player, and your quality is restored when you close it. See [docs/spike-findings.md](docs/spike-findings.md). |
+| **AI vocal separation** | ✅ | A local helper splits each song into vocals and instrumental with an MDX-Net model (the kind Ultimate Vocal Remover uses), from TIDAL's lossless source. Karaoke then plays those tracks in sync with TIDAL: a clean beat, and a Vocals slider that sets the real vocal track's volume. Results are cached, and the next song in your queue is prepared in the background. See [AI separation setup](#ai-separation-setup). |
+| **Vocal slider** | ✅ | Works without the helper too: a spectral center-channel remover cuts what's identical in both speakers. Rougher, but instant. It also covers a song while the AI is still processing it. While karaoke is open TIDAL streams at HIGH (320 kbps) through its web player, and your quality is restored when you close it. See [docs/spike-findings.md](docs/spike-findings.md). |
 | **Mic & pitch scoring** | ✅ | Sing into your microphone and see your pitch next to the original vocal in a scrolling pitch lane. Each line gets a Perfect / Great / Good / Miss rating, and you get a score and grade (S–D) at the end of the song. Rapped parts are scored on delivery, since they have no melody to match. |
 | **Record & export** | ✅ | Record yourself over the song and save the take as WAV or WebM. The recording is the song as you heard it (vocals reduced) plus your mic, lined up for latency. |
 
@@ -30,6 +31,21 @@ Turn down the vocals, follow lyrics that light up word by word, and see how well
 1. TIDAL's own synced lyrics (line-timed)
 2. [LRCLIB](https://lrclib.net), including enhanced LRC word tags when available
 3. Unsynced plain lyrics (TIDAL, then LRCLIB) as a last resort
+
+## AI separation setup
+
+The AI helper is optional but strongly recommended. It runs on your machine. Nothing is uploaded.
+
+1. Install [Python](https://www.python.org/downloads/) 3.10 or newer.
+2. In the `helper` folder, run `install.ps1` (about 1.2 GB: the model runtime and PyTorch, CPU-only):
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File helper\install.ps1
+   ```
+3. In TIDAL: **Luna Settings → TidalSing → Helper folder**, paste the full path of the `helper` folder.
+
+The plugin starts the helper when karaoke needs it, and the helper exits after 10 idle minutes. The first time, it downloads the model (about 60 MB). On an 8-core desktop CPU a new song takes roughly a third to half of its length to process. Until it's done the basic remover is used, and the **AI** chip next to the slider shows progress. Separated songs are kept in `%LOCALAPPDATA%\tidal-sing\stems` (the newest 150).
+
+You can also run the helper yourself (`helper\.venv\Scripts\python helper	idal_sing_helper.py`) or test it on a file with `--separate song.flac`.
 
 ## Installation
 
@@ -70,6 +86,11 @@ plugins/TidalSing/
       mic.ts            raw microphone input and monitor
       pitch.ts          YIN pitch detection, cents math
       recorder.ts       song + mic recording, WAV encoding, saving
+      stemPlayer.ts     plays AI stems in sync with TIDAL
+    stems/
+      client.ts         talks to the helper, downloads lossless sources
+      controller.ts     fetches stems per track, prefetches the next one
+      helperProcess.native.ts  starts the helper (runs in TIDAL's main process)
     scoring.ts          per-line ratings, total score and grade
     lyrics/
       lrc.ts            LRC / enhanced LRC parser
@@ -82,6 +103,9 @@ plugins/TidalSing/
       entry.ts          microphone button in the player bar
       styles.ts         CSS
   test/                 unit tests (node:test via tsx)
+helper/
+  tidal_sing_helper.py  local separation server (audio-separator, MDX-Net)
+  install.ps1           creates helper/.venv
 docs/spike-findings.md  how TIDAL plays audio and serves lyrics
 ```
 
@@ -97,7 +121,8 @@ docs/spike-findings.md  how TIDAL plays audio and serves lyrics
 
 ## Known limitations
 
-- **Vocal removal is approximate.** It removes what is mixed dead center in the vocal range, so backing vocals, stereo doubles and vocal reverb remain, and centered instruments in that range get quieter too. ML stem separation could come in a later version.
+- **The basic remover is approximate.** Without the AI helper, vocal removal cancels what is mixed dead center, so backing vocals, stereo doubles and vocal reverb remain and centered instruments get quieter. The AI helper fixes this.
+- **AI separation needs a head start.** A new song takes about a third to half of its length to process on a CPU. It's ready instantly the next time, and queued songs are prepared ahead.
 - **Karaoke plays at HIGH quality.** Lossless and Max use TIDAL's native player, which Web Audio can't reach. Switching quality reloads the track, so there's a short gap when you open or close the view.
 - **Word timings are often estimated.** Free sources rarely have real word timing.
 - **Scoring is a heuristic.** It compares your pitch against the song's isolated center channel, not a real melody track, so centered instruments can confuse it. Octaves don't count against you.

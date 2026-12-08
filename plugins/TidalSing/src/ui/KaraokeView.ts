@@ -2,6 +2,7 @@ import { MediaItem, PlayState } from "@luna/lib";
 
 import { enterWebPlayer, restoreQuality } from "../audio/quality";
 import type { VocalReducer } from "../audio/vocalReducer";
+import { StemsController, type AiStatus } from "../stems/controller";
 import { SingPanel } from "./SingPanel";
 import { findActiveLine, wordProgress } from "../lyrics/activeLine";
 import { getLyrics } from "../lyrics/providers";
@@ -36,6 +37,8 @@ export class KaraokeView {
 	private audioStatus!: HTMLSpanElement;
 	private audioTask: Promise<void> = Promise.resolve();
 	private sing?: SingPanel;
+	private stems?: StemsController;
+	private aiEl!: HTMLSpanElement;
 	private itemId?: unknown;
 
 	private lyrics?: Lyrics;
@@ -73,6 +76,8 @@ export class KaraokeView {
 		if (!force && this.sing && !this.sing.canClose()) return;
 		this.sing?.destroy();
 		this.sing = undefined;
+		this.stems?.dispose();
+		this.stems = undefined;
 		this.itemId = undefined;
 		cancelAnimationFrame(this.raf);
 		document.removeEventListener("keydown", this.onKey, true);
@@ -102,11 +107,20 @@ export class KaraokeView {
 				return false;
 			}
 			await this.reducer.enable();
+			this.stems?.apply();
 			this.setAudioStatus("");
 			return true;
 		});
 		this.audioTask = task.then(() => {});
 		return task;
+	}
+
+	private setAiStatus(s: AiStatus) {
+		if (!this.root) return;
+		this.aiEl.textContent = s.text;
+		this.aiEl.title = s.detail ?? "";
+		this.aiEl.hidden = !s.text;
+		this.aiEl.dataset.state = s.state;
 	}
 
 	private setAudioStatus(text: string) {
@@ -136,6 +150,7 @@ export class KaraokeView {
 		if (item.id !== this.itemId) {
 			if (this.itemId !== undefined) void this.sing?.onTrackChange();
 			this.itemId = item.id;
+			void this.stems?.loadFor(item);
 		}
 		this.showMessage("Loading lyrics…");
 
@@ -202,6 +217,9 @@ export class KaraokeView {
 		this.vocalSlider.setAttribute("aria-label", "Vocal volume");
 		this.vocalSlider.oninput = () => this.setVocalLevel(Number(this.vocalSlider.value) / 100);
 		this.vocalValue = el("span", "ts-vocal-value");
+		this.aiEl = el("span", "ts-ai");
+		this.aiEl.hidden = true;
+		this.stems = new StemsController(this.reducer, (st) => this.setAiStatus(st));
 		this.audioStatus = el("span", "ts-audio-status");
 		this.audioStatus.hidden = true;
 		vocals.append(el("span", "ts-vocal-label", "Vocals"), this.vocalSlider, this.vocalValue);
@@ -215,7 +233,7 @@ export class KaraokeView {
 		plus.onclick = () => this.nudge(100);
 		const sync = el("div", "ts-sync");
 		sync.append(minus, this.offsetEl, plus);
-		footer.append(vocals, this.sing.singBtn, this.sing.recBtn, this.audioStatus, el("div", "ts-spacer"), sync, el("div", "ts-spacer"), el("span", "ts-hint", "Click a line to jump · Esc to close"));
+		footer.append(vocals, this.aiEl, this.sing.singBtn, this.sing.recBtn, this.audioStatus, el("div", "ts-spacer"), sync, el("div", "ts-spacer"), el("span", "ts-hint", "Click a line to jump · Esc to close"));
 		this.updateOffset();
 		this.showVocalLevel();
 
@@ -275,6 +293,7 @@ export class KaraokeView {
 
 	private frame = () => {
 		this.raf = requestAnimationFrame(this.frame);
+		this.stems?.frame();
 		const lyrics = this.lyrics;
 		if (!lyrics?.synced) {
 			this.sing?.frame(-1);
