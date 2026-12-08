@@ -1,0 +1,159 @@
+export const css = /* css */ `
+#tidal-sing-overlay {
+	position: fixed;
+	inset: 0;
+	z-index: 10000;
+	display: flex;
+	flex-direction: column;
+	color: #fff;
+	background: #0b0b0f;
+	overflow: hidden;
+	font-family: inherit;
+	animation: ts-fade-in 220ms ease-out;
+}
+@keyframes ts-fade-in { from { opacity: 0; transform: scale(1.01); } to { opacity: 1; transform: none; } }
+
+#tidal-sing-overlay .ts-bg {
+	position: absolute;
+	inset: -15%;
+	background-size: cover;
+	background-position: center;
+	filter: blur(70px) saturate(1.6) brightness(0.55);
+	transform: scale(1.1);
+	animation: ts-drift 40s ease-in-out infinite alternate;
+	transition: background-image 600ms ease;
+}
+#tidal-sing-overlay .ts-bg::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background: radial-gradient(ellipse at center, rgba(0,0,0,0) 0%, rgba(0,0,0,0.45) 100%);
+}
+@keyframes ts-drift {
+	from { transform: scale(1.1) rotate(0deg) translate(0, 0); }
+	to { transform: scale(1.25) rotate(6deg) translate(-3%, 2%); }
+}
+
+#tidal-sing-overlay .ts-header {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	padding: 28px 40px 0;
+}
+#tidal-sing-overlay .ts-cover {
+	width: 56px;
+	height: 56px;
+	border-radius: 8px;
+	object-fit: cover;
+	box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+}
+#tidal-sing-overlay .ts-meta { display: flex; flex-direction: column; min-width: 0; }
+#tidal-sing-overlay .ts-title { font-size: 18px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#tidal-sing-overlay .ts-artist { font-size: 14px; opacity: 0.7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#tidal-sing-overlay .ts-spacer { flex: 1; }
+#tidal-sing-overlay .ts-badge {
+	font-size: 11px;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	padding: 4px 8px;
+	border-radius: 999px;
+	background: rgba(255,255,255,0.12);
+	opacity: 0.8;
+}
+#tidal-sing-overlay button.ts-btn {
+	all: unset;
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 36px;
+	height: 36px;
+	padding: 0 10px;
+	border-radius: 999px;
+	background: rgba(255,255,255,0.1);
+	font-size: 14px;
+	font-weight: 600;
+	transition: background 120ms;
+}
+#tidal-sing-overlay button.ts-btn:hover { background: rgba(255,255,255,0.2); }
+#tidal-sing-overlay button.ts-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+#tidal-sing-overlay .ts-lyrics {
+	position: relative;
+	flex: 1;
+	overflow: hidden;
+	-webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 22%, #000 70%, transparent 100%);
+	mask-image: linear-gradient(to bottom, transparent 0%, #000 22%, #000 70%, transparent 100%);
+}
+#tidal-sing-overlay .ts-lyrics.ts-unsynced { overflow-y: auto; -webkit-mask-image: none; mask-image: none; }
+#tidal-sing-overlay .ts-scroller {
+	padding: 0 8vw;
+	transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+	will-change: transform;
+}
+#tidal-sing-overlay .ts-unsynced .ts-scroller { padding: 40px 8vw 120px; transition: none; }
+
+#tidal-sing-overlay .ts-line {
+	font-size: clamp(28px, 4.2vw, 64px);
+	font-weight: 800;
+	line-height: 1.18;
+	letter-spacing: -0.01em;
+	margin: 0.42em 0;
+	color: rgba(255,255,255,0.32);
+	transform-origin: left center;
+	transform: scale(0.94);
+	filter: blur(1.2px);
+	transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1), filter 420ms, color 300ms, opacity 300ms;
+	cursor: pointer;
+}
+#tidal-sing-overlay [dir="rtl"] .ts-line { transform-origin: right center; }
+#tidal-sing-overlay .ts-line:hover { color: rgba(255,255,255,0.5); }
+#tidal-sing-overlay .ts-line.ts-past { color: rgba(255,255,255,0.45); filter: blur(1.6px); }
+#tidal-sing-overlay .ts-line.ts-active { transform: none; filter: none; color: rgba(255,255,255,0.38); }
+#tidal-sing-overlay .ts-line.ts-near { filter: blur(0.6px); }
+#tidal-sing-overlay .ts-unsynced .ts-line { transform: none; filter: none; color: rgba(255,255,255,0.85); cursor: default; font-size: clamp(22px, 2.6vw, 40px); }
+#tidal-sing-overlay .ts-line.ts-break { font-size: clamp(22px, 3vw, 44px); letter-spacing: 0.3em; }
+
+#tidal-sing-overlay .ts-word {
+	--p: 0;
+	display: inline-block;
+	margin-right: 0.26em;
+	background-image: linear-gradient(90deg, #fff calc(var(--p) * 100% - 6%), rgba(255,255,255,0.38) calc(var(--p) * 100% + 6%));
+	background-size: 100% 100%;
+	-webkit-background-clip: text;
+	background-clip: text;
+	-webkit-text-fill-color: transparent;
+	transform: translateY(calc((1 - var(--p)) * 0.02em));
+}
+#tidal-sing-overlay .ts-line:not(.ts-active) .ts-word { -webkit-text-fill-color: currentColor; background-image: none; }
+#tidal-sing-overlay .ts-line.ts-active .ts-word.ts-done { text-shadow: 0 0 18px rgba(255,255,255,0.25); }
+
+#tidal-sing-overlay .ts-empty {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 22px;
+	opacity: 0.7;
+	text-align: center;
+	padding: 0 24px;
+}
+
+#tidal-sing-overlay .ts-footer {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 10px;
+	padding: 0 40px 28px;
+	font-size: 13px;
+}
+#tidal-sing-overlay .ts-offset { min-width: 90px; text-align: center; opacity: 0.8; font-variant-numeric: tabular-nums; }
+#tidal-sing-overlay .ts-hint { opacity: 0.45; }
+
+/* Player-bar entry button */
+button.tidal-sing-entry svg { width: 20px; height: 20px; }
+button.tidal-sing-entry[aria-pressed="true"] { color: var(--wave-color-solid-accent-fill, #33ffee); }
+`;

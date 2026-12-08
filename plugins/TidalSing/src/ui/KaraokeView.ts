@@ -1,0 +1,248 @@
+import { MediaItem, PlayState } from "@luna/lib";
+
+import { findActiveLine, wordProgress } from "../lyrics/activeLine";
+import { getLyrics } from "../lyrics/providers";
+import type { Lyrics } from "../lyrics/types";
+import { PlaybackClock } from "../playback";
+import { settings } from "../storage";
+
+const SOURCE_LABEL: Record<string, string> = { tidal: "TIDAL", lrclib: "LRCLIB" };
+/** Lines start highlighting slightly early so the singer sees them coming. */
+const LEAD_IN = 0.08;
+
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
+	const e = document.createElement(tag);
+	if (cls) e.className = cls;
+	if (text !== undefined) e.textContent = text;
+	return e;
+};
+
+/** Fullscreen karaoke overlay. Plain DOM so the render loop stays cheap. */
+export class KaraokeView {
+	private root?: HTMLDivElement;
+	private bg!: HTMLDivElement;
+	private cover!: HTMLImageElement;
+	private titleEl!: HTMLDivElement;
+	private artistEl!: HTMLDivElement;
+	private badge!: HTMLSpanElement;
+	private lyricsBox!: HTMLDivElement;
+	private scroller!: HTMLDivElement;
+	private offsetEl!: HTMLSpanElement;
+
+	private lyrics?: Lyrics;
+	private lineEls: HTMLDivElement[] = [];
+	private wordEls: HTMLSpanElement[][] = [];
+	private active = -2;
+	private raf = 0;
+	private loadToken = 0;
+	private readonly clock = new PlaybackClock();
+
+	constructor(private readonly onClose: () => void) {}
+
+	get isOpen() {
+		return !!this.root;
+	}
+
+	async open() {
+		if (this.root) return;
+		this.build();
+		document.addEventListener("keydown", this.onKey, true);
+		window.addEventListener("resize", this.onResize);
+		this.raf = requestAnimationFrame(this.frame);
+		const item = await MediaItem.fromPlaybackContext();
+		if (item) await this.load(item);
+	}
+
+	close() {
+		if (!this.root) return;
+		cancelAnimationFrame(this.raf);
+		document.removeEventListener("keydown", this.onKey, true);
+		window.removeEventListener("resize", this.onResize);
+		this.root.remove();
+		this.root = undefined;
+		this.lineEls = [];
+		this.wordEls = [];
+		this.onClose();
+	}
+
+	/** Load lyrics and metadata for a track. Safe to call while a previous load is in flight. */
+	async load(item: MediaItem) {
+		if (!this.root) return;
+		const token = ++this.loadToken;
+		this.clock.reset();
+		this.showMessage("Loading lyrics…");
+
+		const [title, artist, cover] = await Promise.all([
+			item.title(),
+			item.artist().then((a) => a?.name).catch(() => undefined),
+			item.coverUrl().catch(() => undefined),
+		]);
+		if (token !== this.loadToken || !this.root) return;
+		this.titleEl.textContent = title ?? "";
+		this.artistEl.textContent = artist ?? "";
+		if (cover) {
+			this.cover.src = cover;
+			this.cover.hidden = false;
+			this.bg.style.backgroundImage = `url("${cover}")`;
+		} else this.cover.hidden = true;
+
+		const lyrics = await getLyrics(item, { useLrclib: settings.useLrclib, estimateWords: settings.estimateWords }).catch(() => undefined);
+		if (token !== this.loadToken || !this.root) return;
+		this.render(lyrics);
+	}
+
+	private build() {
+		const root = el("div");
+		root.id = "tidal-sing-overlay";
+		root.setAttribute("role", "dialog");
+		root.setAttribute("aria-label", "Karaoke lyrics");
+
+		this.bg = el("div", "ts-bg");
+
+		const header = el("div", "ts-header");
+		this.cover = el("img", "ts-cover");
+		this.cover.alt = "";
+		this.cover.hidden = true;
+		const meta = el("div", "ts-meta");
+		this.titleEl = el("div", "ts-title");
+		this.artistEl = el("div", "ts-artist");
+		meta.append(this.titleEl, this.artistEl);
+		this.badge = el("span", "ts-badge");
+		this.badge.hidden = true;
+		const close = el("button", "ts-btn", "✕");
+		close.title = "Close (Esc)";
+		close.setAttribute("aria-label", "Close karaoke");
+		close.onclick = () => this.close();
+		header.append(this.cover, meta, el("div", "ts-spacer"), this.badge, close);
+
+		this.lyricsBox = el("div", "ts-lyrics");
+		this.scroller = el("div", "ts-scroller");
+		this.lyricsBox.append(this.scroller);
+
+		const footer = el("div", "ts-footer");
+		const minus = el("button", "ts-btn", "−");
+		minus.title = "Lyrics later by 100 ms ([)";
+		minus.onclick = () => this.nudge(-100);
+		this.offsetEl = el("span", "ts-offset");
+		const plus = el("button", "ts-btn", "+");
+		plus.title = "Lyrics earlier by 100 ms (])";
+		plus.onclick = () => this.nudge(100);
+		footer.append(minus, this.offsetEl, plus, el("span", "ts-hint", "Click a line to jump · Esc to close"));
+		this.updateOffset();
+
+		root.append(this.bg, header, this.lyricsBox, footer);
+		document.body.append(root);
+		this.root = root;
+	}
+
+	private showMessage(text: string) {
+		this.lyrics = undefined;
+		this.scroller.replaceChildren();
+		this.lineEls = [];
+		this.wordEls = [];
+		this.lyricsBox.querySelector(".ts-empty")?.remove();
+		this.lyricsBox.append(el("div", "ts-empty", text));
+		this.badge.hidden = true;
+	}
+
+	private render(lyrics: Lyrics | undefined) {
+		this.lyricsBox.querySelector(".ts-empty")?.remove();
+		this.scroller.replaceChildren();
+		this.scroller.style.transform = "";
+		this.lineEls = [];
+		this.wordEls = [];
+		this.active = -2;
+
+		if (!lyrics || lyrics.lines.length === 0) {
+			this.showMessage("No lyrics found for this track");
+			return;
+		}
+		this.lyrics = lyrics;
+		this.badge.hidden = false;
+		this.badge.textContent = `${SOURCE_LABEL[lyrics.source] ?? lyrics.source}${lyrics.synced ? "" : " · unsynced"}`;
+		this.lyricsBox.classList.toggle("ts-unsynced", !lyrics.synced);
+		this.scroller.dir = lyrics.isRightToLeft ? "rtl" : "ltr";
+
+		for (const line of lyrics.lines) {
+			const lineEl = el("div", "ts-line");
+			const words: HTMLSpanElement[] = [];
+			if (!line.text) {
+				lineEl.classList.add("ts-break");
+				lineEl.textContent = "♪";
+			} else if (line.words.length) {
+				for (const w of line.words) {
+					const span = el("span", "ts-word", w.text);
+					words.push(span);
+					lineEl.append(span);
+				}
+			} else lineEl.textContent = line.text;
+
+			if (lyrics.synced) lineEl.onclick = () => PlayState.seek(Math.max(0, line.start - settings.offsetMs / 1000));
+			this.lineEls.push(lineEl);
+			this.wordEls.push(words);
+			this.scroller.append(lineEl);
+		}
+	}
+
+	private frame = () => {
+		this.raf = requestAnimationFrame(this.frame);
+		const lyrics = this.lyrics;
+		if (!lyrics?.synced) return;
+
+		const t = this.clock.now() + settings.offsetMs / 1000 + LEAD_IN;
+		const idx = findActiveLine(lyrics.lines, t);
+		if (idx !== this.active) this.setActive(idx);
+		if (idx < 0) return;
+
+		const words = this.wordEls[idx];
+		const line = lyrics.lines[idx];
+		for (let i = 0; i < words.length; i++) {
+			const p = wordProgress(line.words[i], t);
+			const span = words[i];
+			span.style.setProperty("--p", p.toFixed(3));
+			span.classList.toggle("ts-done", p >= 1);
+		}
+	};
+
+	private setActive(idx: number) {
+		const prev = this.active;
+		this.active = idx;
+		this.lineEls.forEach((lineEl, i) => {
+			lineEl.classList.toggle("ts-active", i === idx);
+			lineEl.classList.toggle("ts-past", i < idx);
+			lineEl.classList.toggle("ts-near", Math.abs(i - idx) === 1);
+		});
+		if (prev >= 0) for (const w of this.wordEls[prev] ?? []) w.style.setProperty("--p", "1");
+		this.scrollTo(idx);
+	}
+
+	private scrollTo(idx: number) {
+		const target = this.lineEls[Math.max(0, idx)];
+		if (!target) return;
+		// Keep the active line a little above center, like Apple Music
+		const anchor = this.lyricsBox.clientHeight * 0.38;
+		const y = anchor - target.offsetTop - target.offsetHeight / 2;
+		this.scroller.style.transform = `translateY(${y}px)`;
+	}
+
+	private nudge(ms: number) {
+		settings.offsetMs = Math.round(settings.offsetMs + ms);
+		this.updateOffset();
+	}
+
+	private updateOffset() {
+		const ms = settings.offsetMs;
+		this.offsetEl.textContent = ms === 0 ? "Sync 0 ms" : `Sync ${ms > 0 ? "+" : ""}${ms} ms`;
+	}
+
+	private onKey = (e: KeyboardEvent) => {
+		if (e.key === "Escape") {
+			e.stopPropagation();
+			e.preventDefault();
+			this.close();
+		} else if (e.key === "[") this.nudge(-100);
+		else if (e.key === "]") this.nudge(100);
+	};
+
+	private onResize = () => this.scrollTo(this.active);
+}

@@ -4,22 +4,28 @@ Apple Music Sing-style karaoke for the TIDAL desktop app, built as a [TidaLuna](
 
 Turn down the vocals, follow lyrics that light up word by word, and see how well you're hitting the notes, all without leaving TIDAL.
 
-> **Status: early development (M0).** The plugin currently contains a feasibility spike that checks how TIDAL plays audio and serves lyrics. None of the karaoke features below work yet.
+> **Status: M1 done.** The fullscreen karaoke view with synced, word-by-word lyrics works. Vocal reduction and mic scoring are next.
 
-## Features (planned)
+## Features
 
-| Feature | Description |
-|---|---|
-| **Word-by-word lyrics** | Each word fills in as it's sung. Uses real word timings when a source has them, otherwise estimates them from line timing and syllable counts. |
-| **Fullscreen karaoke view** | Big current line with the next one dimmed, over a blurred, animated album-art background. Esc to exit. |
-| **Vocal slider** | Turn the lead vocal down from 100% to 0% in real time (Web Audio center-channel reduction). |
-| **Mic & pitch scoring** | Sing into your microphone, see your pitch next to the song's, and get a Perfect / Good / Miss rating for each line. Optional monitoring with reverb. |
-| **Timing offset** | Nudge lyric sync forwards or backwards if a source is slightly off. |
+| Feature | Status | Description |
+|---|---|---|
+| **Fullscreen karaoke view** | ✅ | Big active line, dimmed past and upcoming lines, blurred and drifting album-art background. Click a line to jump to it. |
+| **Word-by-word lyrics** | ✅ | Each word fills in as it's sung. Uses real word timings when a source has them, otherwise estimates them from line timing and syllable counts. |
+| **Timing offset** | ✅ | Nudge sync with the − / + buttons or `[` / `]`, saved across sessions. |
+| **Vocal slider** | Planned | Turn the lead vocal down in real time (Web Audio center-channel reduction). Needs TIDAL's web player, which it only uses at Low quality. See [docs/spike-findings.md](docs/spike-findings.md). |
+| **Mic & pitch scoring** | Planned | Sing into your microphone, see your pitch next to the song's, and get a Perfect / Good / Miss rating for each line. |
+
+## Usage
+
+- Click the **microphone button** next to the play-queue button in the player bar, or press **Ctrl+Shift+K**.
+- **Esc** closes the view. **`[`** / **`]`** shift the lyrics 100 ms later / earlier.
+- Settings (Luna Settings → TidalSing): sync offset, LRCLIB fallback, word-by-word highlight.
 
 ### Lyrics sources
-1. TIDAL's own synced lyrics
+1. TIDAL's own synced lyrics (line-timed)
 2. [LRCLIB](https://lrclib.net), including enhanced LRC word tags when available
-3. Unsynced plain lyrics as a last resort
+3. Unsynced plain lyrics (TIDAL, then LRCLIB) as a last resort
 
 ## Installation
 
@@ -34,38 +40,46 @@ corepack enable
 corepack prepare pnpm@latest --activate
 pnpm install
 pnpm run watch
+pnpm test
 ```
 
-`watch` builds the plugin into `dist/` and serves it on `http://localhost:3000` with hot reload.
+`watch` builds the plugin into `dist/` and serves it on `http://localhost:3000` with hot reload. If `pnpm` is only available through corepack, run the two halves separately: `corepack pnpm run build --watch` and `corepack pnpm run serve`.
 
 In TIDAL, open **Luna Settings → Plugin Store → DEV** and enable **TidalSing**.
 
-### Running the M0 spike
-1. Open devtools in TIDAL (`Ctrl+Shift+I`) and play a track that has lyrics.
-2. Read the `[TidalSing:spike]` logs: media elements, redux state keys and actions, and lyrics responses.
-3. While music is playing, run `TidalSingSpike.tapAudio()` in the console:
-   - `GATE PASS` means the audio is readable from Web Audio, so the vocal slider can be built.
-   - `silent` or `no media element` means playback is native or DRM-protected, so the vocal slider is not possible.
+### Debugging
+TIDAL can be started with `TIDAL.exe --remote-debugging-port=9222` and inspected from `chrome://inspect` or any CDP client. `Ctrl+Shift+I` / `F12` also open devtools when TidaLuna is loaded.
 
 ### Project layout
 
 ```
 plugins/TidalSing/
-  package.json
   src/
-    index.ts      plugin entry: unloads, track-change listener
-    spike.ts      M0 feasibility checks (temporary)
+    index.ts            entry: styles, player-bar button, hotkey, track changes
+    Settings.tsx        Luna settings page
+    storage.ts          persisted settings
+    playback.ts         smoothed playback clock
+    lyrics/
+      lrc.ts            LRC / enhanced LRC parser
+      wordTiming.ts     syllable-weighted word timing estimation
+      providers.ts      TIDAL → LRCLIB provider chain with cache
+      activeLine.ts     active line lookup and word progress
+    ui/
+      KaraokeView.ts    fullscreen overlay and render loop
+      entry.ts          microphone button in the player bar
+      styles.ts         CSS
+  test/                 unit tests (node:test via tsx)
+docs/spike-findings.md  how TIDAL plays audio and serves lyrics
 ```
 
-Planned modules: `playback.ts` (playback clock), `lyrics/` (providers, word timing, cache), `audio/` (vocal reducer, mic, pitch worklet), `scoring.ts` and `ui/` (karaoke view, player button).
+Planned: `audio/` (vocal reducer, mic, pitch worklet) and `scoring.ts`.
 
 ## Roadmap
 
-- [x] **M0** Scaffold the plugin and add the feasibility spike
-- [ ] **M0** Make the gate decision: can Web Audio read TIDAL's audio?
-- [ ] **M1** Playback clock, TIDAL and LRCLIB lyrics, fullscreen view with line highlighting
-- [ ] **M2** Word-level fill and visual polish
-- [ ] **M3** Vocal reduction slider (if the gate passes)
+- [x] **M0** Scaffold the plugin and run the feasibility spike (web audio readable at Low quality only)
+- [x] **M1** Playback clock, TIDAL and LRCLIB lyrics, fullscreen view with line highlighting
+- [x] **M2** Word-level fill and visual polish (first pass)
+- [ ] **M3** Vocal reduction slider (switches TIDAL to Low quality while active)
 - [ ] **M4** Mic input, pitch lane and scoring
 - [ ] **M5** Settings, caching, cleanup, store release
 

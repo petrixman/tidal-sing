@@ -1,20 +1,39 @@
 import { LunaUnload, Tracer } from "@luna/core";
-import { MediaItem, redux } from "@luna/lib";
+import { MediaItem, StyleTag } from "@luna/lib";
 
-import { runSpike } from "./spike";
+import { mountEntryButton } from "./ui/entry";
+import { KaraokeView } from "./ui/KaraokeView";
+import { css } from "./ui/styles";
 
 export const { trace } = Tracer("[TidalSing]");
 
 // Functions in unloads are called when the plugin is unloaded.
 export const unloads = new Set<LunaUnload>();
 
-// M0 feasibility spike: logs how TIDAL plays audio and exposes playback/lyrics.
-// Remove once the gate decision in the plan is made.
-runSpike(unloads, trace);
+export { Settings } from "./Settings";
+
+new StyleTag("tidal-sing-styles", unloads, css);
+
+const view = new KaraokeView(() => entry.setPressed(false));
+const toggle = () => {
+	if (view.isOpen) view.close();
+	else {
+		entry.setPressed(true);
+		view.open().catch((e) => trace.msg.err(`Failed to open karaoke view: ${e}`));
+	}
+};
+const entry = mountEntryButton(unloads, toggle);
+unloads.add(() => view.close());
+
+const onKey = (e: KeyboardEvent) => {
+	if (e.ctrlKey && e.shiftKey && e.code === "KeyK") {
+		e.preventDefault();
+		toggle();
+	}
+};
+document.addEventListener("keydown", onKey);
+unloads.add(() => document.removeEventListener("keydown", onKey));
 
 MediaItem.onMediaTransition(unloads, async (mediaItem) => {
-	trace.msg.log(`Now playing: ${await mediaItem.title()}`);
+	if (view.isOpen) await view.load(mediaItem);
 });
-
-// Keep redux referenced so the import is not tree-shaken during the spike.
-void redux;
