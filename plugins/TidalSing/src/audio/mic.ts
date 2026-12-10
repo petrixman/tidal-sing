@@ -22,18 +22,34 @@ export class Mic {
 		return settings?.latency ?? 0.01;
 	}
 
-	async start() {
-		if (this.stream) return;
+	private starting?: Promise<void>;
+	/** Bumped by stop(), so a start that finishes after it releases its stream instead of keeping it. */
+	private generation = 0;
+
+	start() {
+		if (this.stream) return Promise.resolve();
+		// A second click while the permission prompt is open must not open a second stream
+		return (this.starting ??= this.open().finally(() => (this.starting = undefined)));
+	}
+
+	private async open() {
+		const gen = this.generation;
 		const stream = await navigator.mediaDevices.getUserMedia({
 			audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
 		});
-		if (this.ctx.state === "suspended") await this.ctx.resume();
+		if (this.ctx.state === "suspended") await this.ctx.resume().catch(() => {});
+		// Closed (view closed, Sing turned off) while waiting for permission
+		if (gen !== this.generation) {
+			stream.getTracks().forEach((t) => t.stop());
+			throw new Error("microphone was turned off");
+		}
 		this.stream = stream;
 		this.source = this.ctx.createMediaStreamSource(stream);
 		this.source.connect(this.output);
 	}
 
 	stop() {
+		this.generation++;
 		this.source?.disconnect();
 		this.source = undefined;
 		this.stream?.getTracks().forEach((t) => t.stop());

@@ -61,6 +61,8 @@ const submit = (id: string, quality: Quality, priority: number) =>
 	});
 
 const preparing = new Map<string, Promise<void>>();
+/** The latest prepare per track id, so prepares for the same track run one after another. */
+const lastForTrack = new Map<string, Promise<void>>();
 
 /**
  * Make sure the helper has (or is making) stems for a track in each of `jobs`' qualities:
@@ -72,7 +74,12 @@ export function prepare(item: MediaItem, jobs: { quality: Quality; priority: num
 	const key = `${id}:${jobs.map((j) => j.quality + j.priority).join()}`;
 	let p = preparing.get(key);
 	if (!p) {
+		// One prepare per track at a time: two at once could both download source.flac into the
+		// same file, and the helper could start on a half-written one (e.g. skipping to a song
+		// that's still being prefetched)
+		const before = lastForTrack.get(id)?.catch(() => {});
 		p = (async () => {
+			await before;
 			const h = await ensureHelper();
 			let downloaded = false;
 			for (const j of jobs) {
@@ -85,8 +92,12 @@ export function prepare(item: MediaItem, jobs: { quality: Quality; priority: num
 				}
 				if (r.state === "error") throw new Error(r.error);
 			}
-		})().finally(() => preparing.delete(key));
+		})().finally(() => {
+			preparing.delete(key);
+			if (lastForTrack.get(id) === p) lastForTrack.delete(id);
+		});
 		preparing.set(key, p);
+		lastForTrack.set(id, p);
 	}
 	return p;
 }

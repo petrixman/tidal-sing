@@ -67,10 +67,13 @@ export async function getLyrics(item: MediaItem, opts: ProviderOptions): Promise
 		}
 	}
 
-	const result = plain ?? { synced: false, lines: [], source: "none" };
-	cache.set(key, result);
-	return result;
+	// Don't cache "nothing found": it may have been a network error, so try again next time
+	if (plain) cache.set(key, plain);
+	return plain ?? { synced: false, lines: [], source: "none" };
 }
+
+const LRCLIB_TIMEOUT_MS = 8000;
+const lrclib = (path: string, params: URLSearchParams) => fetch(`https://lrclib.net/api/${path}?${params}`, { signal: AbortSignal.timeout(LRCLIB_TIMEOUT_MS) });
 
 interface LrclibResponse {
 	syncedLyrics?: string | null;
@@ -85,12 +88,14 @@ async function fetchLrclib(info: TrackInfo): Promise<LrclibResponse | undefined>
 	if (info.album) params.set("album_name", info.album);
 	if (info.duration) params.set("duration", String(Math.round(info.duration)));
 
-	const exact = await fetch(`https://lrclib.net/api/get?${params}`);
-	if (exact.ok) return exact.json();
+	const exactRes = await lrclib("get", params);
+	const exact = exactRes.ok ? ((await exactRes.json()) as LrclibResponse) : undefined;
+	// An exact match with only plain lyrics: another upload of the song may be synced
+	if (exact?.syncedLyrics?.trim()) return exact;
 
-	const search = await fetch(`https://lrclib.net/api/search?${new URLSearchParams({ track_name: info.title, artist_name: info.artist })}`);
-	if (!search.ok) return undefined;
+	const search = await lrclib("search", new URLSearchParams({ track_name: info.title, artist_name: info.artist })).catch(() => undefined);
+	if (!search?.ok) return exact;
 	const results = (await search.json()) as (LrclibResponse & { duration?: number })[];
 	const close = results.filter((r) => !info.duration || !r.duration || Math.abs(r.duration - info.duration) <= 3);
-	return close.find((r) => r.syncedLyrics) ?? close[0];
+	return close.find((r) => r.syncedLyrics?.trim()) ?? exact ?? close[0];
 }

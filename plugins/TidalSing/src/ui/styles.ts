@@ -16,18 +16,18 @@ export const css = /* css */ `
 #tidal-sing-overlay .ts-bg {
 	position: absolute;
 	inset: -15%;
-	background-size: cover;
-	background-position: center;
-	filter: blur(70px) saturate(1.6) brightness(0.55);
+	width: 130%;
+	height: 130%;
 	transform: scale(1.1);
 	animation: ts-drift 40s ease-in-out infinite alternate;
-	transition: background-image 600ms ease;
+	will-change: transform;
+	transition: opacity 600ms ease;
 }
-#tidal-sing-overlay .ts-bg::after {
-	content: "";
+#tidal-sing-overlay .ts-vignette {
 	position: absolute;
 	inset: 0;
 	background: radial-gradient(ellipse at center, rgba(0,0,0,0) 0%, rgba(0,0,0,0.45) 100%);
+	pointer-events: none;
 }
 @keyframes ts-drift {
 	from { transform: scale(1.1) rotate(0deg) translate(0, 0); }
@@ -100,19 +100,19 @@ export const css = /* css */ `
 	line-height: 1.18;
 	letter-spacing: -0.01em;
 	margin: 0.42em 0;
-	color: rgba(255,255,255,0.32);
+	color: #fff;
+	opacity: 0.3;
 	transform-origin: left center;
 	transform: scale(0.94);
-	filter: blur(1.2px);
-	transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1), filter 420ms, color 300ms, opacity 300ms;
+	transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1), opacity 300ms;
 	cursor: pointer;
 }
 #tidal-sing-overlay [dir="rtl"] .ts-line { transform-origin: right center; }
-#tidal-sing-overlay .ts-line:hover { color: rgba(255,255,255,0.5); }
-#tidal-sing-overlay .ts-line.ts-past { color: rgba(255,255,255,0.45); filter: blur(1.6px); }
-#tidal-sing-overlay .ts-line.ts-active { transform: none; filter: none; color: rgba(255,255,255,0.38); }
-#tidal-sing-overlay .ts-line.ts-near { filter: blur(0.6px); }
-#tidal-sing-overlay .ts-unsynced .ts-line { transform: none; filter: none; color: rgba(255,255,255,0.85); cursor: default; font-size: clamp(22px, 2.6vw, 40px); }
+#tidal-sing-overlay .ts-line.ts-past { opacity: 0.4; }
+#tidal-sing-overlay .ts-line.ts-near { opacity: 0.45; }
+#tidal-sing-overlay .ts-line:hover { opacity: 0.6; }
+#tidal-sing-overlay .ts-line.ts-active { transform: none; opacity: 1; }
+#tidal-sing-overlay .ts-unsynced .ts-line { transform: none; opacity: 0.85; cursor: default; font-size: clamp(22px, 2.6vw, 40px); }
 #tidal-sing-overlay .ts-line.ts-break { font-size: clamp(22px, 3vw, 44px); letter-spacing: 0.3em; }
 
 #tidal-sing-overlay .ts-word {
@@ -126,7 +126,8 @@ export const css = /* css */ `
 	-webkit-text-fill-color: transparent;
 	transform: translateY(calc((1 - var(--p)) * 0.02em));
 }
-#tidal-sing-overlay .ts-line:not(.ts-active) .ts-word { -webkit-text-fill-color: currentColor; background-image: none; }
+#tidal-sing-overlay .ts-line:not(.ts-active) .ts-word { -webkit-text-fill-color: currentColor; background-image: none; transform: none; }
+#tidal-sing-overlay .ts-line.ts-active:not(:has(.ts-word)) { color: rgba(255,255,255,0.95); }
 #tidal-sing-overlay .ts-line.ts-active .ts-word.ts-done { text-shadow: 0 0 18px rgba(255,255,255,0.25); }
 
 #tidal-sing-overlay .ts-empty {
@@ -188,6 +189,16 @@ export const css = /* css */ `
 	gap: 16px;
 	padding: 0 40px 28px;
 	font-size: 13px;
+	flex-wrap: wrap;
+	row-gap: 10px;
+}
+/* Narrow windows: drop the hint (the shortcuts are in its tooltip and the buttons' tooltips) */
+@media (max-width: 900px) {
+	#tidal-sing-overlay .ts-hint { display: none; }
+	#tidal-sing-overlay .ts-header, #tidal-sing-overlay .ts-footer { padding-left: 20px; padding-right: 20px; }
+	#tidal-sing-overlay .ts-seek { padding-left: 20px; padding-right: 20px; }
+	#tidal-sing-overlay .ts-lane { margin-left: 20px; margin-right: 20px; }
+	#tidal-sing-overlay input.ts-slider { width: 120px; }
 }
 #tidal-sing-overlay .ts-footer .ts-spacer { flex: 1; }
 #tidal-sing-overlay .ts-sync { display: flex; align-items: center; gap: 10px; }
@@ -215,7 +226,23 @@ export const css = /* css */ `
 	box-shadow: 0 2px 8px rgba(0,0,0,0.4);
 }
 #tidal-sing-overlay input.ts-slider:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
-#tidal-sing-overlay .ts-offset { min-width: 90px; text-align: center; opacity: 0.8; font-variant-numeric: tabular-nums; }
+#tidal-sing-overlay button.ts-offset {
+	all: unset;
+	cursor: pointer;
+	min-width: 112px;
+	text-align: center;
+	opacity: 0.8;
+	font-variant-numeric: tabular-nums;
+}
+#tidal-sing-overlay button.ts-offset:hover { opacity: 1; text-decoration: underline; }
+#tidal-sing-overlay button.ts-offset:focus-visible { outline: 2px solid #fff; outline-offset: 4px; border-radius: 4px; }
+#tidal-sing-overlay .ts-transport { display: flex; align-items: center; gap: 6px; margin-right: 6px; }
+#tidal-sing-overlay button.ts-btn.ts-icon { min-width: 0; width: 36px; padding: 0; background: transparent; }
+#tidal-sing-overlay button.ts-btn.ts-icon:hover { background: rgba(255,255,255,0.14); }
+#tidal-sing-overlay button.ts-btn.ts-icon svg { width: 20px; height: 20px; }
+#tidal-sing-overlay .ts-transport button.ts-btn.ts-icon:nth-child(2) { width: 44px; height: 44px; background: #fff; color: #111; }
+#tidal-sing-overlay .ts-transport button.ts-btn.ts-icon:nth-child(2):hover { background: #e6e6e6; }
+#tidal-sing-overlay .ts-transport button.ts-btn.ts-icon:nth-child(2) svg { width: 22px; height: 22px; }
 #tidal-sing-overlay .ts-hint { opacity: 0.45; }
 
 #tidal-sing-overlay .ts-ai {
@@ -245,6 +272,7 @@ export const css = /* css */ `
 #tidal-sing-overlay .ts-score-num { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; }
 #tidal-sing-overlay .ts-score-label { font-size: 12px; opacity: 0.65; }
 
+#tidal-sing-overlay [hidden] { display: none !important; }
 #tidal-sing-overlay .ts-lane {
 	position: relative;
 	display: block;

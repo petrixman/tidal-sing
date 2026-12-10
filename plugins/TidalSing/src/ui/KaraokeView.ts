@@ -21,6 +21,43 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
 	return e;
 };
 
+const ICONS = {
+	prev: `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg>`,
+	next: `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg>`,
+	play: `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 4.5v15L19.5 12z"/></svg>`,
+	pause: `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z"/></svg>`,
+};
+const SEEK_STEP_S = 5;
+const KEY_HELP = "Space play/pause · ← → seek 5 s · V vocals on/off · [ ] lyrics timing · Esc close";
+
+const iconButton = (svg: string, label: string, onClick: () => void) => {
+	const b = el("button", "ts-btn ts-icon");
+	b.innerHTML = svg;
+	b.title = label;
+	b.setAttribute("aria-label", label);
+	b.onclick = onClick;
+	return b;
+};
+
+/**
+ * Paint a cover into a tiny canvas, blurred and darkened once. Scaled up by the browser it's a
+ * soft colour wash, and unlike a CSS blur filter it costs nothing per frame.
+ */
+const paintBackdrop = (canvas: HTMLCanvasElement, src: string) => {
+	// No crossOrigin: the canvas is only shown, never read, so a tainted one is fine
+	const img = new Image();
+	img.onload = () => {
+		const g = canvas.getContext("2d");
+		if (!g) return;
+		g.filter = "blur(3px) saturate(1.6) brightness(0.55)";
+		g.clearRect(0, 0, canvas.width, canvas.height);
+		// Overdraw so the blur doesn't fade the edges
+		g.drawImage(img, -6, -6, canvas.width + 12, canvas.height + 12);
+		canvas.style.opacity = "1";
+	};
+	img.src = src;
+};
+
 const formatTime = (sec: number) => {
 	const s = Math.max(0, Math.floor(sec));
 	return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -29,14 +66,20 @@ const formatTime = (sec: number) => {
 /** Fullscreen karaoke overlay. Plain DOM so the render loop stays cheap. */
 export class KaraokeView {
 	private root?: HTMLDivElement;
-	private bg!: HTMLDivElement;
+	private bg!: HTMLCanvasElement;
+	private bgSrc = "";
+	private playBtn!: HTMLButtonElement;
+	private shownPlaying?: boolean;
+	private shownSeek = -1;
+	/** Vocal level to go back to when V turns vocals back off. */
+	private lastLowLevel = 0;
 	private cover!: HTMLImageElement;
 	private titleEl!: HTMLDivElement;
 	private artistEl!: HTMLDivElement;
 	private badge!: HTMLSpanElement;
 	private lyricsBox!: HTMLDivElement;
 	private scroller!: HTMLDivElement;
-	private offsetEl!: HTMLSpanElement;
+	private offsetEl!: HTMLButtonElement;
 	private vocalSlider!: HTMLInputElement;
 	private vocalValue!: HTMLSpanElement;
 	private audioStatus!: HTMLSpanElement;
@@ -141,6 +184,7 @@ export class KaraokeView {
 	}
 
 	private setVocalLevel(level: number) {
+		if (level < 1) this.lastLowLevel = level;
 		settings.vocalLevel = level;
 		this.reducer.setLevel(level);
 		this.showVocalLevel();
@@ -148,7 +192,9 @@ export class KaraokeView {
 	}
 
 	private showVocalLevel() {
-		this.vocalValue.textContent = `${Math.round(settings.vocalLevel * 100)}%`;
+		const pct = Math.round(settings.vocalLevel * 100);
+		this.vocalValue.textContent = pct === 0 ? "Off" : pct === 100 ? "Full" : `${pct}%`;
+		this.vocalSlider.value = String(pct);
 		this.vocalSlider.style.setProperty("--v", String(settings.vocalLevel));
 	}
 
@@ -178,7 +224,10 @@ export class KaraokeView {
 		if (cover) {
 			this.cover.src = cover;
 			this.cover.hidden = false;
-			this.bg.style.backgroundImage = `url("${cover}")`;
+			if (cover !== this.bgSrc) {
+				this.bgSrc = cover;
+				paintBackdrop(this.bg, cover);
+			}
 		} else this.cover.hidden = true;
 
 		const lyrics = await getLyrics(item, { useLrclib: settings.useLrclib, estimateWords: settings.estimateWords }).catch(() => undefined);
@@ -192,7 +241,11 @@ export class KaraokeView {
 		root.setAttribute("role", "dialog");
 		root.setAttribute("aria-label", "Karaoke lyrics");
 
-		this.bg = el("div", "ts-bg");
+		this.bg = el("canvas", "ts-bg");
+		this.bg.width = 48;
+		this.bg.height = 48;
+		this.bg.style.opacity = "0";
+		this.bgSrc = "";
 
 		const header = el("div", "ts-header");
 		this.cover = el("img", "ts-cover");
@@ -226,8 +279,8 @@ export class KaraokeView {
 		this.seekBar.step = "any";
 		this.seekBar.value = "0";
 		this.seekBar.setAttribute("aria-label", "Song position");
-		// Preview while dragging, seek on release
-		this.seekBar.addEventListener("pointerdown", () => (this.seeking = true));
+		// Preview while dragging, seek on release. (Not on pointerdown: a click that doesn't move
+		// the value fires no change event, which would leave the bar frozen.)
 		this.seekBar.oninput = () => {
 			this.seeking = true;
 			this.seekBar.style.setProperty("--p", String(Number(this.seekBar.value) / 1000));
@@ -238,9 +291,22 @@ export class KaraokeView {
 			this.seeking = false;
 			if (this.duration > 0) PlayState.seek(t);
 		};
-		seek.append(this.timeEl, this.seekBar, this.totalEl);
+		// Dragged back to where it started: no change event, so let the bar follow playback again
+		this.seekBar.addEventListener("pointerup", () => setTimeout(() => (this.seeking = false)));
+		this.playBtn = iconButton(ICONS.play, "Play (Space)", () => this.togglePlay());
+		const transport = el("div", "ts-transport");
+		transport.append(
+			iconButton(ICONS.prev, "Previous", () => PlayState.previous()),
+			this.playBtn,
+			iconButton(ICONS.next, "Next", () => PlayState.next()),
+		);
+		this.shownPlaying = undefined;
+		this.shownSeek = -1;
+		seek.append(transport, this.timeEl, this.seekBar, this.totalEl);
 
 		const footer = el("div", "ts-footer");
+		const hint = el("span", "ts-hint", "Click a line to jump · Space pause · Esc close");
+		hint.title = KEY_HELP;
 
 		const vocals = el("label", "ts-vocals");
 		vocals.title = "Vocal volume. Lower it to sing along.";
@@ -261,19 +327,23 @@ export class KaraokeView {
 		vocals.append(el("span", "ts-vocal-label", "Vocals"), this.vocalSlider, this.vocalValue);
 
 		const minus = el("button", "ts-btn", "−");
-		minus.title = "Lyrics later by 100 ms ([)";
+		minus.title = "Lyrics too early: show them 0.1 s later ([)";
+		minus.setAttribute("aria-label", "Show lyrics later");
 		minus.onclick = () => this.nudge(-100);
-		this.offsetEl = el("span", "ts-offset");
+		this.offsetEl = el("button", "ts-offset");
+		this.offsetEl.title = "Lyrics timing. Click to reset.";
+		this.offsetEl.onclick = () => this.nudge(-settings.offsetMs);
 		const plus = el("button", "ts-btn", "+");
-		plus.title = "Lyrics earlier by 100 ms (])";
+		plus.title = "Lyrics too late: show them 0.1 s earlier (])";
+		plus.setAttribute("aria-label", "Show lyrics earlier");
 		plus.onclick = () => this.nudge(100);
 		const sync = el("div", "ts-sync");
 		sync.append(minus, this.offsetEl, plus);
-		footer.append(vocals, this.aiEl, this.sing.singBtn, this.sing.recBtn, this.audioStatus, el("div", "ts-spacer"), sync, el("div", "ts-spacer"), el("span", "ts-hint", "Click a line to jump · Esc to close"));
+		footer.append(vocals, this.aiEl, this.sing.singBtn, this.sing.recBtn, this.audioStatus, el("div", "ts-spacer"), sync, el("div", "ts-spacer"), hint);
 		this.updateOffset();
 		this.showVocalLevel();
 
-		root.append(this.bg, header, this.lyricsBox, this.sing.lane, seek, footer);
+		root.append(this.bg, el("div", "ts-vignette"), header, this.lyricsBox, this.sing.lane, seek, footer);
 		document.body.append(root);
 		this.root = root;
 	}
@@ -339,13 +409,22 @@ export class KaraokeView {
 	}
 
 	private updateSeek(t: number) {
-		if (!this.duration) this.duration = activeTrackVideo()?.duration || 0;
+		if (!this.duration) {
+			// Media Source streams can report Infinity until the end is known
+			const d = activeTrackVideo()?.duration ?? 0;
+			this.duration = Number.isFinite(d) ? d : 0;
+		}
 		const total = formatTime(this.duration);
 		if (this.totalEl.textContent !== total) this.totalEl.textContent = total;
 		if (this.seeking) return;
 		const p = this.duration > 0 ? Math.min(1, Math.max(0, t / this.duration)) : 0;
-		this.seekBar.value = String(p * 1000);
-		this.seekBar.style.setProperty("--p", p.toFixed(4));
+		// 1/2000 steps: smooth, without restyling the bar on every frame
+		const step = Math.round(p * 2000);
+		if (step !== this.shownSeek) {
+			this.shownSeek = step;
+			this.seekBar.value = String(step / 2);
+			this.seekBar.style.setProperty("--p", String(step / 2000));
+		}
 		this.showTime(t);
 	}
 
@@ -354,6 +433,14 @@ export class KaraokeView {
 		this.stems?.frame();
 		const now = this.clock.now();
 		this.updateSeek(now);
+		const playing = PlayState.playing;
+		if (playing !== this.shownPlaying) {
+			this.shownPlaying = playing;
+			this.playBtn.innerHTML = playing ? ICONS.pause : ICONS.play;
+			const label = playing ? "Pause (Space)" : "Play (Space)";
+			this.playBtn.title = label;
+			this.playBtn.setAttribute("aria-label", label);
+		}
 		const lyrics = this.lyrics;
 		if (!lyrics?.synced) {
 			this.sing?.frame(-1);
@@ -371,10 +458,13 @@ export class KaraokeView {
 		const words = this.wordEls[idx];
 		const line = lyrics.lines[idx];
 		for (let i = 0; i < words.length; i++) {
-			const p = wordProgress(line.words[i], t);
-			const span = words[i];
-			span.style.setProperty("--p", p.toFixed(3));
-			span.classList.toggle("ts-done", p >= 1);
+			const p = wordProgress(line.words[i], t).toFixed(3);
+			const span = words[i] as HTMLSpanElement & { _p?: string };
+			// Most words are either not reached or done: skip the style write when nothing moved
+			if (span._p === p) continue;
+			span._p = p;
+			span.style.setProperty("--p", p);
+			span.classList.toggle("ts-done", p === "1.000");
 		}
 	};
 
@@ -386,7 +476,11 @@ export class KaraokeView {
 			lineEl.classList.toggle("ts-past", i < idx);
 			lineEl.classList.toggle("ts-near", Math.abs(i - idx) === 1);
 		});
-		if (prev >= 0) for (const w of this.wordEls[prev] ?? []) w.style.setProperty("--p", "1");
+		if (prev >= 0)
+			for (const w of (this.wordEls[prev] ?? []) as (HTMLSpanElement & { _p?: string })[]) {
+				w._p = "1.000";
+				w.style.setProperty("--p", "1");
+			}
 		this.scrollTo(idx);
 	}
 
@@ -406,16 +500,43 @@ export class KaraokeView {
 
 	private updateOffset() {
 		const ms = settings.offsetMs;
-		this.offsetEl.textContent = ms === 0 ? "Sync 0 ms" : `Sync ${ms > 0 ? "+" : ""}${ms} ms`;
+		this.offsetEl.textContent = ms === 0 ? "Lyrics in sync" : `Lyrics ${ms > 0 ? "+" : "−"}${(Math.abs(ms) / 1000).toFixed(1)} s`;
+	}
+
+	private togglePlay() {
+		if (PlayState.playing) PlayState.pause();
+		else PlayState.play();
+	}
+
+	private seekBy(seconds: number) {
+		const now = this.clock.now();
+		const end = this.duration > 0 ? this.duration - 1 : Infinity;
+		PlayState.seek(Math.max(0, Math.min(end, now + seconds)));
 	}
 
 	private onKey = (e: KeyboardEvent) => {
-		if (e.key === "Escape") {
-			e.stopPropagation();
-			e.preventDefault();
-			this.close();
-		} else if (e.key === "[") this.nudge(-100);
+		if (e.ctrlKey || e.altKey || e.metaKey) return;
+		// Holding Space or V shouldn't flip back and forth
+		if (e.repeat && (e.key === " " || e.key.toLowerCase() === "v")) return e.preventDefault();
+		const target = e.target as HTMLElement | null;
+		// Text fields and the recording's audio player keep their keys. A slider keeps the arrows
+		// (it stays focused after dragging), but Space still plays/pauses, also over a focused button.
+		if (target?.closest("textarea, select, audio, input:not([type=range])")) return;
+		const onSlider = target instanceof HTMLInputElement && target.type === "range";
+		let handled = true;
+		if (e.key === "Escape") this.close();
+		else if (e.key === "[") this.nudge(-100);
 		else if (e.key === "]") this.nudge(100);
+		else if (e.key === " ") this.togglePlay();
+		else if (onSlider) handled = false;
+		else if (e.key === "ArrowLeft") this.seekBy(-SEEK_STEP_S);
+		else if (e.key === "ArrowRight") this.seekBy(SEEK_STEP_S);
+		else if (e.key === "v" || e.key === "V") this.setVocalLevel(settings.vocalLevel < 1 ? 1 : this.lastLowLevel);
+		else handled = false;
+		if (!handled) return;
+		// TIDAL has its own shortcuts behind the overlay; don't let it act on these too
+		e.stopPropagation();
+		e.preventDefault();
 	};
 
 	private onResize = () => this.scrollTo(this.active);

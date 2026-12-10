@@ -20,6 +20,12 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
 	return e;
 };
 
+/** Downsample by 2, averaging pairs (a simple low-pass so nothing aliases into the voice range). */
+const halve = (src: Float32Array, out: Float32Array) => {
+	for (let i = 0; i < out.length; i++) out[i] = 0.5 * (src[2 * i] + src[2 * i + 1]);
+	return out;
+};
+
 const fmtTime = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 /**
@@ -42,6 +48,9 @@ export class SingPanel {
 	private refAn: AnalyserNode;
 	private micBuf: Float32Array<ArrayBuffer>;
 	private refBuf: Float32Array<ArrayBuffer>;
+	private micHalf = new Float32Array(1024);
+	private refHalf = new Float32Array(1024);
+	private shownScore = "";
 	private refHistory: { at: number; hz: number; rms: number }[] = [];
 	private points: LanePoint[] = [];
 	private lastTick = 0;
@@ -140,11 +149,12 @@ export class SingPanel {
 	}
 
 	private tick(now: number) {
-		const sr = this.reducer.ctx.sampleRate;
 		this.micAn.getFloatTimeDomainData(this.micBuf);
 		this.refAn.getFloatTimeDomainData(this.refBuf);
-		const mic = yin(this.micBuf, sr, { minHz: 80, maxHz: 1000, minRms: 0.01 });
-		const ref = yin(this.refBuf, sr, { minHz: 80, maxHz: 1000, minRms: 0.0005, threshold: 0.2 });
+		// Voices stay under 1 kHz, so half the sample rate is plenty and YIN gets 4x cheaper
+		const sr = this.reducer.ctx.sampleRate / 2;
+		const mic = yin(halve(this.micBuf, this.micHalf), sr, { minHz: 80, maxHz: 1000, minRms: 0.01 });
+		const ref = yin(halve(this.refBuf, this.refHalf), sr, { minHz: 80, maxHz: 1000, minRms: 0.0005, threshold: 0.2 });
 		let micRms = 0;
 		for (const x of this.micBuf) micRms += x * x;
 		micRms = Math.sqrt(micRms / this.micBuf.length);
@@ -191,6 +201,10 @@ export class SingPanel {
 	private renderScore() {
 		const total = this.scorer.total;
 		const n = this.scorer.lines.length;
+		// Called ~30 times a second; only rebuild when it changes
+		const key = `${n}:${total}`;
+		if (key === this.shownScore) return;
+		this.shownScore = key;
 		this.scoreEl.replaceChildren(
 			el("span", "ts-score-num", n ? String(total) : "–"),
 			el("span", "ts-score-label", n ? `Grade ${grade(total)} · ${n} line${n === 1 ? "" : "s"}` : "Sing along to score"),
@@ -269,6 +283,8 @@ export class SingPanel {
 		this.recBtn.classList.remove("ts-on");
 		this.updateButtons();
 		if (!blob) return;
+		// A new take deserves its own warning before closing throws it away
+		this.warnedClose = false;
 		this.take = { blob, seconds, name: safeFilename(`${this.songTitle} (TIDAL Sing ${new Date().toISOString().slice(0, 16).replace("T", " ").replace(":", ".")})`) };
 		this.showTake();
 	}

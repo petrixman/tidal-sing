@@ -218,14 +218,21 @@ class Separator:
         self.work.mkdir(parents=True, exist_ok=True)
         sf.write(str(clip), (np.random.default_rng(0).standard_normal((44100 * 12, 2)) * 0.1).astype("float32"), 44100)
         times = {}
-        for provider in ("directml", "cpu"):
-            sep = self._make("fast", provider)
-            started = time.time()
-            for out in sep.separate(str(clip)):
-                (Path(out) if os.path.isabs(out) else self.work / out).unlink(missing_ok=True)
-            times[provider] = time.time() - started
-        clip.unlink(missing_ok=True)
-        self.device = min(times, key=times.get)
+        try:
+            for provider in ("directml", "cpu"):
+                try:
+                    sep = self._make("fast", provider)
+                    started = time.time()
+                    for out in sep.separate(str(clip)):
+                        (Path(out) if os.path.isabs(out) else self.work / out).unlink(missing_ok=True)
+                    times[provider] = time.time() - started
+                except Exception:  # noqa: BLE001 - a broken GPU driver must not take the helper down
+                    log.exception("Calibration on %s failed", provider)
+                    times[provider] = float("inf")
+        finally:
+            clip.unlink(missing_ok=True)
+        # On a tie (both failed) the CPU is the safer bet
+        self.device = "directml" if times["directml"] < times["cpu"] else "cpu"
         log.info("DirectML %.1fs vs CPU %.1fs: using %s", times["directml"], times["cpu"], self.device)
         saved[DEVICE_NAME] = self.device
         choice_file.write_text(json.dumps(saved))
@@ -290,7 +297,9 @@ class Separator:
 
     def _prune(self):
         """Keep the most recently used songs, drop the rest."""
-        dirs = [d for d in self.cache.iterdir() if d.is_dir()]
+        with self.lock:
+            pending = {t for (t, _), j in self.jobs.items() if j["state"] in ("queued", "running")}
+        dirs = [d for d in self.cache.iterdir() if d.is_dir() and d.name not in pending]
         if len(dirs) <= self.max_songs:
             return
         dirs.sort(key=lambda d: d.stat().st_mtime, reverse=True)

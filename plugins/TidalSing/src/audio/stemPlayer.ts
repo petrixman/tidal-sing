@@ -18,8 +18,8 @@ export class StemPlayer {
 	readonly vocalOut: GainNode;
 	private readonly vocalGain: GainNode;
 	private readonly instGain: GainNode;
-	private inst?: AudioBufferSourceNode;
-	private voc?: AudioBufferSourceNode;
+	/** The playing sources, each with its own fade so a re-seek can cross-fade cleanly. */
+	private sources: { src: AudioBufferSourceNode; fade: GainNode }[] = [];
 	/** Position (s) at ctx time `anchorCtx`, advancing at `rate`. */
 	private anchorPos = 0;
 	private anchorCtx = 0;
@@ -30,7 +30,7 @@ export class StemPlayer {
 		private readonly ctx: AudioContext,
 		private readonly stems: Stems,
 	) {
-		this.output = new GainNode(ctx, { gain: 0 });
+		this.output = new GainNode(ctx);
 		this.instGain = new GainNode(ctx);
 		this.vocalGain = new GainNode(ctx, { gain: 0 });
 		this.vocalOut = new GainNode(ctx, { channelCount: 1, channelCountMode: "explicit", channelInterpretation: "speakers" });
@@ -55,41 +55,39 @@ export class StemPlayer {
 		this.stopSources();
 		if (at >= this.duration) return;
 		const t = this.ctx.currentTime;
-		const make = (buffer: AudioBuffer) => {
+		const play = (buffer: AudioBuffer, ...to: AudioNode[]) => {
 			const src = new AudioBufferSourceNode(this.ctx, { buffer });
+			const fade = new GainNode(this.ctx, { gain: 0 });
+			src.connect(fade);
+			for (const node of to) fade.connect(node);
+			fade.gain.setValueAtTime(0, t);
+			fade.gain.linearRampToValueAtTime(1, t + FADE_S);
 			src.start(t, Math.max(0, at));
-			return src;
+			this.sources.push({ src, fade });
 		};
-		this.inst = make(this.stems.instrumental);
-		this.voc = make(this.stems.vocals);
-		this.inst.connect(this.instGain);
-		this.voc.connect(this.vocalGain);
-		this.voc.connect(this.vocalOut);
+		play(this.stems.instrumental, this.instGain);
+		play(this.stems.vocals, this.vocalGain, this.vocalOut);
 		this.anchorPos = at;
 		this.anchorCtx = t;
 		this.rate = 1;
 		this.running = true;
-		this.output.gain.cancelScheduledValues(t);
-		this.output.gain.setValueAtTime(0, t);
-		this.output.gain.linearRampToValueAtTime(1, t + FADE_S);
 	}
 
+	/** Fade out and stop what's playing. New sources can start right away; the two don't overlap in level. */
 	private stopSources() {
 		const t = this.ctx.currentTime;
-		for (const src of [this.inst, this.voc]) {
-			if (!src) continue;
+		for (const { src, fade } of this.sources) {
+			fade.gain.cancelScheduledValues(t);
+			fade.gain.setValueAtTime(fade.gain.value, t);
+			fade.gain.linearRampToValueAtTime(0, t + FADE_S);
 			try {
 				src.stop(t + FADE_S);
 			} catch {
 				// already stopped
 			}
+			src.onended = () => fade.disconnect();
 		}
-		if (this.inst || this.voc) {
-			this.output.gain.cancelScheduledValues(t);
-			this.output.gain.setValueAtTime(this.output.gain.value, t);
-			this.output.gain.linearRampToValueAtTime(0, t + FADE_S);
-		}
-		this.inst = this.voc = undefined;
+		this.sources = [];
 		this.running = false;
 	}
 
@@ -114,7 +112,7 @@ export class StemPlayer {
 			this.anchorPos = pos;
 			this.anchorCtx = this.ctx.currentTime;
 			this.rate = rate;
-			for (const src of [this.inst, this.voc]) src?.playbackRate.setValueAtTime(rate, this.ctx.currentTime);
+			for (const { src } of this.sources) src.playbackRate.setValueAtTime(rate, this.ctx.currentTime);
 		}
 	}
 

@@ -1,9 +1,22 @@
 import { PlayState } from "@luna/lib";
 
+/** Live list, kept up to date by the browser: much cheaper than querying the DOM every frame. */
+const videos = document.getElementsByTagName("video");
+let found: HTMLVideoElement | undefined;
+let foundAt = -1;
+
 /** The <video> Shaka is playing the current track into, when TIDAL uses its web player. */
 export function activeTrackVideo(): HTMLVideoElement | undefined {
+	// Several callers ask every animation frame; look once per frame
+	const now = performance.now();
+	if (now - foundAt < 4) return found;
+	foundAt = now;
+	return (found = findTrackVideo());
+}
+
+function findTrackVideo(): HTMLVideoElement | undefined {
 	let best: HTMLVideoElement | undefined;
-	for (const v of document.querySelectorAll("video")) {
+	for (const v of videos) {
 		if (v.className !== "" || !v.src && !v.srcObject && v.readyState === 0) continue;
 		if (!v.paused) return v;
 		if (v.currentTime > 0 && !best) best = v;
