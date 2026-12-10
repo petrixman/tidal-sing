@@ -44,7 +44,7 @@ Luna offers new versions from the store as they are released.
 * AI vocal separation through a local helper, with a fast and a high-quality model, GPU acceleration, caching, and the next song in the queue prepared ahead.
 * Instant built-in vocal remover that works without the helper and covers a song while the AI is still processing it.
 * Mic input with a live pitch lane, per-line ratings (Perfect / Great / Good / Miss), and a score and grade (S–D) at the end of each song. Rapped parts are scored on delivery.
-* Recording of you over the song, exported as WAV or WebM, lined up for latency.
+* Recording of you over the instrumental, exported as WAV or WebM, lined up for latency. The original vocals are always left out, whatever you hear while singing.
 * Lyrics sync offset, adjustable while you sing and saved between sessions.
 
 ## Requirements

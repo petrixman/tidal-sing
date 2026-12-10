@@ -4,7 +4,8 @@ const SONG_LEVEL = 0.7;
 const MIC_MAKEUP = 2.2;
 
 /**
- * Records your performance: the song as you heard it (after vocal reduction) mixed with your mic.
+ * Records your performance: the song with its vocals removed, mixed with your mic. The original
+ * vocals stay out whatever vocal level you sing along with, so only your voice is on the take.
  * The song is delayed by the round-trip latency so your voice lands on the beat it was sung to.
  */
 export class Recorder {

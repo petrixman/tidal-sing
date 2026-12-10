@@ -78,7 +78,7 @@ export class SingPanel {
 		this.singBtn.title = "Score your singing with the microphone";
 		this.singBtn.onclick = () => void this.toggleSing();
 		this.recBtn = el("button", "ts-btn ts-toggle ts-rec", "● Rec");
-		this.recBtn.title = "Record yourself over the song";
+		this.recBtn.title = "Record yourself over the instrumental (the original vocals are left out)";
 		this.recBtn.onclick = () => void this.toggleRec();
 
 		this.scoreEl = el("div", "ts-score");
@@ -271,7 +271,7 @@ export class SingPanel {
 		if (this.take) return this.showTake();
 		if (!this.mic.isOn && !(await this.toggleSing(true))) return;
 		if (!(await this.ensureAudio())) return this.flash("Recording needs the web player", "#ff7a7a", 3000);
-		this.recorder ??= new Recorder(this.reducer.ctx, this.reducer.songTap, this.mic.output);
+		this.recorder ??= new Recorder(this.reducer.ctx, this.reducer.instrumentalTap, this.mic.output);
 		this.recorder.start(this.reducer.ctx.outputLatency + this.mic.latency);
 		this.recBtn.classList.add("ts-on");
 		this.flash("Recording", "#ff7a7a", 1200);

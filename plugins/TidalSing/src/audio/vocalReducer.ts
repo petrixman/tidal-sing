@@ -51,10 +51,13 @@ export class VocalReducer {
 	readonly songTap: GainNode;
 	/** The isolated center channel, mostly the lead vocal (mono). Used as the pitch reference. */
 	readonly vocalTap: GainNode;
+	/** The song with its vocals fully removed (stereo), whatever the vocal level. Recordings use this. */
+	readonly instrumentalTap: GainNode;
 
 	constructor(unloads: Set<LunaUnload>) {
 		this.songTap = new GainNode(this.s.ctx);
 		this.vocalTap = new GainNode(this.s.ctx, { channelCount: 1, channelCountMode: "explicit" });
+		this.instrumentalTap = new GainNode(this.s.ctx);
 		this.listenGain = new GainNode(this.s.ctx);
 		this.listenGain.connect(this.s.ctx.destination);
 		unloads.add(() => this.dispose());
@@ -103,6 +106,7 @@ export class VocalReducer {
 		if (this.stems) {
 			this.stems.output.disconnect();
 			this.stems.vocalOut.disconnect();
+			this.stems.instOut.disconnect();
 		}
 		this.stems = player;
 		if (player) {
@@ -111,10 +115,10 @@ export class VocalReducer {
 			player.output.connect(this.listenGain);
 			player.output.connect(this.songTap);
 			player.vocalOut.connect(this.vocalTap);
+			player.instOut.connect(this.instrumentalTap);
 		} else if (this.node) {
 			this.node.disconnect();
-			this.node.connect(this.songTap, 0);
-			this.node.connect(this.vocalTap, 1);
+			this.connectTaps(this.node);
 			if (this.enabled) this.node.connect(ctx.destination, 0);
 		}
 	}
@@ -151,17 +155,22 @@ export class VocalReducer {
 		return (this.ready ??= loadCenterRemover(this.s.ctx).then((name) => {
 			this.node = new AudioWorkletNode(this.s.ctx, name, {
 				numberOfInputs: 1,
-				numberOfOutputs: 2,
-				outputChannelCount: [2, 1],
+				numberOfOutputs: 3,
+				outputChannelCount: [2, 1, 2],
 				channelCount: 2,
 				channelCountMode: "explicit",
 				channelInterpretation: "speakers",
 			});
-			this.node.connect(this.songTap, 0);
-			this.node.connect(this.vocalTap, 1);
+			this.connectTaps(this.node);
 			this.post();
 			return this.node;
 		}));
+	}
+
+	private connectTaps(node: AudioWorkletNode) {
+		node.connect(this.songTap, 0);
+		node.connect(this.vocalTap, 1);
+		node.connect(this.instrumentalTap, 2);
 	}
 
 	private post() {
@@ -189,6 +198,7 @@ export class VocalReducer {
 		this.node?.disconnect();
 		this.songTap.disconnect();
 		this.vocalTap.disconnect();
+		this.instrumentalTap.disconnect();
 		this.listenGain.disconnect();
 		this.node?.port.close();
 		this.node = undefined;

@@ -16,6 +16,8 @@ export class StemPlayer {
 	readonly output: GainNode;
 	/** The vocal stem at full level, for scoring. */
 	readonly vocalOut: GainNode;
+	/** The instrumental stem alone, whatever the vocal level, for recordings. */
+	readonly instOut: GainNode;
 	private readonly vocalGain: GainNode;
 	private readonly instGain: GainNode;
 	/** The playing sources, each with its own fade so a re-seek can cross-fade cleanly. */
@@ -34,7 +36,9 @@ export class StemPlayer {
 		this.instGain = new GainNode(ctx);
 		this.vocalGain = new GainNode(ctx, { gain: 0 });
 		this.vocalOut = new GainNode(ctx, { channelCount: 1, channelCountMode: "explicit", channelInterpretation: "speakers" });
+		this.instOut = new GainNode(ctx);
 		this.instGain.connect(this.output);
+		this.instGain.connect(this.instOut);
 		this.vocalGain.connect(this.output);
 	}
 
@@ -120,6 +124,7 @@ export class StemPlayer {
 		this.stopSources();
 		this.output.disconnect();
 		this.vocalOut.disconnect();
+		this.instOut.disconnect();
 		this.instGain.disconnect();
 		this.vocalGain.disconnect();
 	}

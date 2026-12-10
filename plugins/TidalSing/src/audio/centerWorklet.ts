@@ -85,6 +85,8 @@ function processorMain(name: string, N: number) {
 		private outL = new Float32Array(N);
 		private outR = new Float32Array(N);
 		private outC = new Float32Array(N);
+		private outIL = new Float32Array(N);
+		private outIR = new Float32Array(N);
 		private pos = 0;
 		private reL = new Float32Array(N);
 		private imL = new Float32Array(N);
@@ -125,6 +127,8 @@ function processorMain(name: string, N: number) {
 		 * Output 0: the song with the center reduced by `amount` (stereo).
 		 * Output 1: the isolated center itself (mono), always full strength. It's mostly the lead
 		 * vocal, used as the pitch reference for scoring.
+		 * Output 2: the song with the center fully removed (stereo), whatever `amount` is. For
+		 * recordings, which should carry only the singer's voice.
 		 */
 		process(inputs: Float32Array[][], outputs: Float32Array[][]) {
 			const input = inputs[0];
@@ -133,6 +137,8 @@ function processorMain(name: string, N: number) {
 			const oL = outputs[0][0];
 			const oR = outputs[0][1] ?? oL;
 			const oC = outputs[1]?.[0];
+			const oIL = outputs[2]?.[0];
+			const oIR = outputs[2]?.[1] ?? oIL;
 			const frames = oL.length;
 			for (let i = 0; i < frames; i++) {
 				const p = this.pos;
@@ -141,9 +147,13 @@ function processorMain(name: string, N: number) {
 				oL[i] = this.outL[p];
 				oR[i] = this.outR[p];
 				if (oC) oC[i] = this.outC[p];
+				if (oIL) oIL[i] = this.outIL[p];
+				if (oIR && oIR !== oIL) oIR[i] = this.outIR[p];
 				this.outL[p] = 0;
 				this.outR[p] = 0;
 				this.outC[p] = 0;
+				this.outIL[p] = 0;
+				this.outIR[p] = 0;
 				this.pos = (p + 1) % N;
 				if (this.pos % HOP === 0) this.frame();
 			}
@@ -208,12 +218,17 @@ function processorMain(name: string, N: number) {
 			fft(reR, imR, true);
 			fft(reC, imC, true);
 			const scale = NORM / N;
+			// The transforms are linear: (L − amount·C) − (1 − amount)·C = L − C, the song without
+			// its center at all, with no extra FFTs
+			const rest = 1 - amount;
 			for (let i = 0; i < N; i++) {
 				const j = (start + i) % N;
 				const ws = win[i] * scale;
 				this.outL[j] += reL[i] * ws;
 				this.outR[j] += reR[i] * ws;
 				this.outC[j] += reC[i] * ws;
+				this.outIL[j] += (reL[i] - rest * reC[i]) * ws;
+				this.outIR[j] += (reR[i] - rest * reC[i]) * ws;
 			}
 		}
 	}
